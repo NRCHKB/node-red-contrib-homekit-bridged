@@ -23,6 +23,10 @@ installations and Docker-based deployments.
 
 ### Added
 
+- Optional **Runtime → Run in separate process** setting for Bridge and Standalone Accessory hosts, with supervised
+  child workers, automatic restart after a worker exits, flow/callback forwarding, and preserved HomeKit identities
+  and persistence. Disabled by default; each enabled host adds process and memory overhead.
+  See [Child processes](docs/child-processes.md).
 - New camera controller API with snapshots, live streaming, and fragmented MP4 recording infrastructure.
   The legacy delegate omits live audio and records a test source; use the plugin-backed camera path and see
   the [README upgrade notes](README.md#upgrading-from-1x-to-20) for compatibility limitations.

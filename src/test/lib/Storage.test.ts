@@ -136,6 +136,42 @@ describe('Storage persistence', () => {
         directory = undefined
     })
 
+    it('survives the expiry interval with legacy metrics folders and preserves stored data', async () => {
+        directory = await mkdtemp(path.join(os.tmpdir(), 'nrchkb-storage-'))
+        const script = `
+            const fs = require('node:fs/promises');
+            const path = require('node:path');
+            const { Storage } = require(process.argv[1]);
+            const directory = process.argv[2];
+            const interval = global.setInterval;
+            global.setInterval = (callback, ms, ...args) =>
+                interval(callback, ms === 120000 ? 25 : ms, ...args);
+            const keepAlive = interval(() => {}, 1000);
+            (async () => {
+                const legacy = path.join(directory, 'metrics', 'capture.jsonl');
+                await fs.mkdir(path.dirname(legacy), { recursive: true });
+                await fs.writeFile(legacy, 'existing capture');
+                await Storage.init(directory);
+                await Storage.saveAccessory('existing', { displayName: 'Lamp' });
+                await new Promise(resolve => setTimeout(resolve, 100));
+                console.log(JSON.stringify({
+                    accessory: await Storage.loadAccessory('existing'),
+                    capture: await fs.readFile(legacy, 'utf8'),
+                }));
+            })().catch(error => { console.error(error); process.exitCode = 1 })
+              .finally(() => clearInterval(keepAlive));
+        `
+        const result = await execFileAsync(
+            process.execPath,
+            ['-e', script, path.resolve('build/lib/Storage.js'), directory],
+            { timeout: 10000 }
+        )
+        expect(JSON.parse(result.stdout)).toEqual({
+            accessory: { displayName: 'Lamp' },
+            capture: 'existing capture',
+        })
+    })
+
     it('requires initialization and resolves the configured storage path', async () => {
         vi.resetModules()
         const { Storage: isolated } = await import('../../lib/Storage')

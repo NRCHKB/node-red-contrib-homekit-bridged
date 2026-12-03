@@ -10,9 +10,9 @@ import {
 import type { NodeAPI } from 'node-red'
 import { SemVer } from 'semver'
 import semver from 'semver/preload'
-
 import NRCHKBError from './NRCHKBError'
 import { normalizePinCode } from './PinCode'
+import { ChildHost } from './runtime/ChildHost'
 import type HAPHostConfigType from './types/HAPHostConfigType'
 import type HAPHostNodeType from './types/HAPHostNodeType'
 import HostType from './types/HostType'
@@ -87,6 +87,21 @@ module.exports = (RED: NodeAPI, hostType: HostType) => {
             this.host = new Accessory(this.name, hostUUID)
         }
 
+        if (config.separateProcess === true) {
+            this.childProcess = new ChildHost(this, RED)
+            this.publish = () => this.published
+            this.on('close', (removed: boolean, done: () => void) => {
+                this.childProcess!.close(removed).then(
+                    () => done(),
+                    (error) => {
+                        this.error(`Child host shutdown failed: ${error}`)
+                        done()
+                    }
+                )
+            })
+            return undefined
+        }
+
         this.publish = () => {
             if (this.hostType == HostType.BRIDGE) {
                 log.debug(
@@ -125,6 +140,7 @@ module.exports = (RED: NodeAPI, hostType: HostType) => {
 
             try {
                 const pinCode = normalizePinCode(this.config.pinCode)
+
                 const publishing = this.host.publish(
                     {
                         username: this.bridgeUsername,

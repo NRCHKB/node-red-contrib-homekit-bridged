@@ -37,6 +37,9 @@
             "videoProcessor": "Video Processor"
         },
         "common": {
+            "runtime": "Runtime",
+            "separateProcess": "Run in separate process",
+            "separateProcessHelp": "Isolates this host and its accessories in a child process. Flows stay in Node-RED. Uses additional memory; deploy to apply.",
             "accessoryMetadata": "Accessory Metadata",
             "advertiser": "Advertiser",
             "allowInsecureRequest": "Allow Insecure Request",

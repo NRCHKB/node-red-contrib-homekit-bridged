@@ -17,6 +17,7 @@ import {
     createPairingQRCodeDataURL,
     formatPinCodeForPairing,
 } from './PairingQRCode'
+import { refreshChildHosts } from './runtime/ChildHost'
 import { Storage } from './Storage'
 import type CustomCharacteristicType from './types/CustomCharacteristicType'
 import type HAPHostNodeType from './types/HAPHostNodeType'
@@ -772,6 +773,8 @@ const buildAPI = (RED: NodeAPI) => {
                 registeredCustomCharacteristicKeys.add(key)
             })
 
+            refreshChildHosts(RED)
+
             new Promise((resolve) => {
                 const isRedInitialized = () => {
                     try {
@@ -799,6 +802,8 @@ const buildAPI = (RED: NodeAPI) => {
                             const serviceNode = RED.nodes.getNode(
                                 serviceNodeConfig.id
                             ) as HAPServiceNodeType
+
+                            if (serviceNode?.hostNode?.childProcess) return
 
                             if (
                                 serviceNode?.characteristicProperties &&

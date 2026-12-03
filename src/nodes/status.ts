@@ -25,6 +25,7 @@ module.exports = (RED: NodeAPI) => {
             )
 
             this.nodeStatusUtils = new NodeStatusUtils(this)
+            let closing = false
 
             try {
                 this.serviceNode = RED.nodes.getNode(
@@ -34,22 +35,36 @@ module.exports = (RED: NodeAPI) => {
                 nodeLog.error(error)
             }
 
-            this.on('input', (_: Record<string, any>) => {
+            this.on('input', async (_: Record<string, any>) => {
                 if (this.serviceNode) {
-                    this.nodeStatusUtils.setStatus(
-                        {
-                            fill: 'green',
-                            shape: 'dot',
-                            text: 'Done',
-                        },
-                        3000
-                    )
-                    const serializedService = Service.serialize(
-                        this.serviceNode.service
-                    )
-                    this.send({
-                        payload: serializedService,
-                    })
+                    try {
+                        const child = this.serviceNode.hostNode?.childProcess
+                        const serializedService = child
+                            ? await child.rpc('status', {
+                                  id: this.serviceNode.id,
+                              })
+                            : Service.serialize(this.serviceNode.service)
+                        if (closing) return
+                        this.nodeStatusUtils.setStatus(
+                            {
+                                fill: 'green',
+                                shape: 'dot',
+                                text: 'Done',
+                            },
+                            3000
+                        )
+                        this.send({
+                            payload: serializedService,
+                        })
+                    } catch (error) {
+                        if (closing) return
+                        nodeLog.error(`Cannot read service status: ${error}`)
+                        this.nodeStatusUtils.setStatus({
+                            fill: 'red',
+                            shape: 'ring',
+                            text: 'Service unavailable',
+                        })
+                    }
                 } else {
                     this.nodeStatusUtils.setStatus({
                         fill: 'red',
@@ -60,6 +75,8 @@ module.exports = (RED: NodeAPI) => {
             })
 
             this.on('close', (_: boolean, done: () => void) => {
+                closing = true
+                this.nodeStatusUtils.cleanup()
                 this.serviceNode = undefined
                 done()
             })

@@ -60,6 +60,19 @@
         </details>
 
         <details class="nrchkb-section">
+            <summary><i class="fa fa-cogs"></i> <span data-i18n="standalone.common.runtime">Runtime</span></summary>
+            <div class="nrchkb-section-body">
+                <div class="form-row nrchkb-checkbox-row">
+                    <label class="nrchkb-checkbox-label" for="node-config-input-separateProcess">
+                        <input type="checkbox" id="node-config-input-separateProcess" aria-describedby="nrchkb-process-help">
+                        <span data-i18n="standalone.common.separateProcess">Run in separate process</span>
+                    </label>
+                </div>
+                <p id="nrchkb-process-help" class="form-tips" data-i18n="standalone.common.separateProcessHelp">Isolates this host and its accessories in a child process. Flows stay in Node-RED. Uses additional memory; deploy to apply.</p>
+            </div>
+        </details>
+
+        <details class="nrchkb-section">
             <summary><i class="fa fa-id-card-o"></i> <span data-i18n="standalone.common.accessoryMetadata">Accessory Metadata</span></summary>
             <div class="nrchkb-section-body">
                 <div class="form-row">
@@ -181,6 +194,10 @@ Defines a HomeKit accessory that is paired directly in the Apple Home app. Use i
 > [!NOTE]
 > If HomeKit discovery is unreliable, also check Docker networking, VLAN mDNS reflection, Wi-Fi isolation, VPN or container interfaces, duplicate accessory identifiers, and other mDNS responders using UDP 5353.
 
+## Runtime
+
+- **Run in separate process**: Opt in to a supervised child process for this standalone accessory, its services, and attached plugins. Node-RED flows stay in the main process. Uses additional memory and applies on deploy. Existing HomeKit identity and pairing are retained; the child restarts automatically after a crash.
+
 ## Deprecated mDNS
 
 > [!CAUTION]
@@ -190,6 +207,7 @@ Defines a HomeKit accessory that is paired directly in the Apple Home app. Use i
     RED.nodes.registerType('homekit-standalone', {
         category: 'config',
         defaults: {
+            separateProcess: { value: false, required: false },
             accessoryCategory: {
                 value: 'OTHER',
                 required: true

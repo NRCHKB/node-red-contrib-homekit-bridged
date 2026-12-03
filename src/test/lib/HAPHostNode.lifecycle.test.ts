@@ -1,5 +1,5 @@
 import { loggerSetup } from '@nrchkb/logger'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { switchServiceBridgeFlow } from '../test-utils/data'
 
 const HAPHostNodeFactory = require('../../../build/lib/HAPHostNode')
@@ -35,6 +35,28 @@ const createNode = () => {
 }
 
 describe('HAPHostNode lifecycle', () => {
+    afterEach(() => {
+        vi.restoreAllMocks()
+        vi.unstubAllEnvs()
+    })
+
+    it.each([HostType.BRIDGE, HostType.STANDALONE])(
+        'starts host cleanup immediately (hostType=%s)',
+        async (hostType) => {
+            const { node, handlers } = createNode()
+            HAPHostNodeFactory(createRED(), hostType).init.call(
+                node,
+                switchServiceBridgeFlow().flow[1]
+            )
+            node.host.unpublish = vi.fn().mockResolvedValue(undefined)
+            const done = vi.fn()
+            const closing = handlers.get('close')?.(false, done)
+            expect(node.host.unpublish).toHaveBeenCalledOnce()
+            await closing
+            expect(done).toHaveBeenCalledOnce()
+        }
+    )
+
     const initializedHost = () => {
         const { node, handlers } = createNode()
         HAPHostNodeFactory(createRED(), HostType.BRIDGE).init.call(

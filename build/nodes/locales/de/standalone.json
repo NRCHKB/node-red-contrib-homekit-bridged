@@ -37,6 +37,9 @@
             "videoProcessor": "Videoprozessor"
         },
         "common": {
+            "runtime": "Laufzeit",
+            "separateProcess": "In separatem Prozess ausführen",
+            "separateProcessHelp": "Führt diesen Host und seine Geräte in einem eigenen Prozess aus. Flows bleiben in Node-RED. Benötigt zusätzlichen Speicher; zum Anwenden deployen.",
             "accessoryMetadata": "Zubehor-Metadaten",
             "advertiser": "Advertiser",
             "allowInsecureRequest": "Unsichere Anfrage erlauben",

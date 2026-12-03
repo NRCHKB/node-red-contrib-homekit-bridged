@@ -37,6 +37,9 @@
             "videoProcessor": "Procesador de video"
         },
         "common": {
+            "runtime": "Ejecución",
+            "separateProcess": "Ejecutar en un proceso separado",
+            "separateProcessHelp": "Aísla este host y sus accesorios en un proceso hijo. Los flujos permanecen en Node-RED. Usa memoria adicional; despliega para aplicar.",
             "accessoryMetadata": "Metadatos del accesorio",
             "advertiser": "Anunciador",
             "allowInsecureRequest": "Permitir solicitud insegura",

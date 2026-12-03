@@ -3,7 +3,7 @@ import type {
     AdaptiveLightingController,
     Categories,
 } from '@homebridge/hap-nodejs'
-
+import type { ChildHost } from '../runtime/ChildHost'
 import type HAPHostConfigType from './HAPHostConfigType'
 import type HostType from './HostType'
 import type NodeType from './NodeType'
@@ -17,6 +17,7 @@ type HAPHostNodeType = NodeType & {
     publish: () => boolean
     hostType: HostType
     host: Accessory
+    childProcess?: ChildHost
     // Adaptive Lighting controllers of this host, by service node id
     adaptiveLightingControllers: Map<string, AdaptiveLightingController>
 }

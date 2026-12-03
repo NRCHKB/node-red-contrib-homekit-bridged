@@ -27,6 +27,7 @@ type HAPHostConfigType = NodeDef & {
     mdnsTtl?: string
     allowMessagePassthrough: boolean
     logLevel?: NRCHKBLogLevel
+    separateProcess?: boolean
     accessoryCategory: HapCategories
     advertiser: MDNSAdvertiser
 }

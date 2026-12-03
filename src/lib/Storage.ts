@@ -49,7 +49,10 @@ export class Storage {
 
         Storage.log.trace('Initializing')
 
-        return storage.init({ dir: Storage.storagePath() })
+        // NRCHKB records never expire. node-persist's default two-minute
+        // expiry scan reads every directory entry as a file, so legacy metrics
+        // subdirectories would otherwise cause an unhandled EISDIR rejection.
+        return storage.init({ dir: Storage.storagePath(), expiredInterval: 0 })
     }
 
     static save(
@@ -110,6 +113,15 @@ export class Storage {
         })
 
         return callbackID
+    }
+
+    // Each host worker owns its callbacks; dispose them before disconnecting so
+    // a pending flow response cannot keep an otherwise stopped worker alive.
+    static clearCallbacks() {
+        for (const entry of Storage.memoryStorage.values()) {
+            clearTimeout(entry.timeoutHandle)
+        }
+        Storage.memoryStorage.clear()
     }
 
     static saveCustomCharacteristics(

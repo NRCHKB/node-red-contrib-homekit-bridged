@@ -2,6 +2,7 @@ import { uuid } from '@homebridge/hap-nodejs'
 import type { NodeAPI } from 'node-red'
 
 import NRCHKBError from './NRCHKBError'
+import { attachChildService } from './runtime/ChildHost'
 import type HAPHostNodeType from './types/HAPHostNodeType'
 import type HAPServiceConfigType from './types/HAPServiceConfigType'
 import type HAPServiceNodeType from './types/HAPServiceNodeType'
@@ -66,6 +67,8 @@ module.exports = (RED: NodeAPI) => {
 
         nrchkbConfigCompatibilityOverride.call(this)
         RED.nodes.createNode(this, this.config)
+
+        if (attachChildService(RED, this)) return
 
         const ServiceUtils = buildServiceUtils(this)
 

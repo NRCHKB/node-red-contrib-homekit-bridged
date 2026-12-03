@@ -82,6 +82,10 @@ Lighting, cameras and a full redeploy on your installation. See the
 
 ### Development
 
+Bridge and Standalone settings now offer **Runtime → Run in separate process**
+for opt-in host isolation. See [Child processes](docs/child-processes.md) for
+operation, persistence, and lifecycle behavior.
+
 See [TESTING.md](TESTING.md) for setup, type checking, behavioral tests, coverage,
 mutation testing, and packaged-install checks.
 

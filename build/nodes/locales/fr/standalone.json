@@ -37,6 +37,9 @@
             "videoProcessor": "Processeur video"
         },
         "common": {
+            "runtime": "Exécution",
+            "separateProcess": "Exécuter dans un processus séparé",
+            "separateProcessHelp": "Isole cet hôte et ses accessoires dans un processus enfant. Les flux restent dans Node-RED. Utilise plus de mémoire ; déployer pour appliquer.",
             "accessoryMetadata": "Metadonnees de l\u0027accessoire",
             "advertiser": "Advertiser",
             "allowInsecureRequest": "Autoriser les requetes non securisees",

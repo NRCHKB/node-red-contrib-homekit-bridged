@@ -3,7 +3,7 @@ import { HAPStorage } from '@homebridge/hap-nodejs'
 import { logger, loggerSetup } from '@nrchkb/logger'
 import type { Node, NodeAPI, NodeDef } from 'node-red'
 import semver from 'semver'
-
+import { refreshChildHosts } from '../lib/runtime/ChildHost'
 import { Storage } from '../lib/Storage'
 import { scopedLoggerForLevel, setDefaultLogLevel } from '../lib/utils/LogUtils'
 
@@ -65,6 +65,7 @@ module.exports = (RED: NodeAPI) => {
             level
         )
         API.setLogLevel(level)
+        refreshChildHosts(RED)
     }
 
     const initialization = Storage.init(rootFolder, 'nrchkb').then(() => {
