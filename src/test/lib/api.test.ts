@@ -261,6 +261,7 @@ describe('api', () => {
                     serviceName: 'CameraControl',
                     name: 'Front Camera',
                     cameraConfigSource: '-re -i rtsp://camera/live',
+                    cameraConfigVideoProcessor: '/opt/Camera Tools/bin/ffmpeg',
                     wires: [['change'], ['set'], ['snapshot']],
                 },
             }
@@ -280,6 +281,9 @@ describe('api', () => {
                     {
                         id: 'node-red-contrib-homekit-bridged:homebridge-camera-ffmpeg',
                         automatic: true,
+                        config: {
+                            videoProcessor: '/opt/Camera Tools/bin/ffmpeg',
+                        },
                     },
                 ],
                 wires: [['change'], ['set'], ['snapshot']],

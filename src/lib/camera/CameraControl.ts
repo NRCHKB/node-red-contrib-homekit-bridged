@@ -11,11 +11,59 @@ import {
     VideoCodecType,
 } from '@homebridge/hap-nodejs'
 import type CameraConfigType from '../types/CameraConfigType'
+import type HAPServiceNodeType from '../types/HAPServiceNodeType'
 import { CameraDelegate } from './CameraDelegate'
+
+const savedControllerStates = new WeakMap<
+    Accessory,
+    { nodeId: string; state: ReturnType<CameraController['serialize']> }
+>()
+
+export const registerCameraController = (
+    node: HAPServiceNodeType,
+    accessory: Accessory,
+    controller: CameraController
+) => {
+    accessory.configureController(controller)
+    node.cameraController = controller
+
+    const saved = savedControllerStates.get(accessory)
+    if (saved?.nodeId === node.id) {
+        savedControllerStates.delete(accessory)
+        if (saved.state) {
+            controller.deserialize({
+                streamManagements: saved.state.streamManagements,
+                recordingManagement: controller.recordingManagement
+                    ? saved.state.recordingManagement
+                    : undefined,
+            })
+        }
+    }
+}
+
+export const releaseCameraController = async (
+    node: HAPServiceNodeType,
+    removed: boolean
+) => {
+    const controller = node.cameraController
+    node.cameraController = undefined
+    if (!controller) return
+
+    // Let the host's close handler run first during a full deploy. Unpublish
+    // closes its HAP connections without resetting persisted camera settings.
+    await Promise.resolve()
+    if (!removed && node.hostNode?.nrchkbClosing) return
+
+    const state = removed ? undefined : controller.serialize()
+    node.accessory.removeController(controller)
+    if (state)
+        savedControllerStates.set(node.accessory, { nodeId: node.id, state })
+}
 
 export const configureCamera = (
     accessory: Accessory,
-    config?: CameraConfigType
+    config?: CameraConfigType,
+    node?: HAPServiceNodeType
 ) => {
     const streamDelegate = new CameraDelegate(accessory, config)
 
@@ -119,5 +167,9 @@ export const configureCamera = (
     })
     streamDelegate.controller = cameraController
 
-    accessory.configureController(cameraController)
+    if (node) {
+        registerCameraController(node, accessory, cameraController)
+    } else {
+        accessory.configureController(cameraController)
+    }
 }

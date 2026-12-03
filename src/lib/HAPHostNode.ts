@@ -174,6 +174,7 @@ module.exports = (RED: NodeAPI, hostType: HostType) => {
         }
 
         this.on('close', async (removed: any, done: () => any) => {
+            this.nrchkbClosing = true
             try {
                 if (removed) {
                     log.debug('This node has been deleted')

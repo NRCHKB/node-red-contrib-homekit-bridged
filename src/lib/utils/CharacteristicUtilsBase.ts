@@ -8,6 +8,20 @@ import type HAPServiceNodeType from '../types/HAPServiceNodeType'
 import { scopedLogger } from './LogUtils'
 
 const ENV_VAR_REGEX = /\${(.*?)}/g
+const flowRequestListeners = new WeakSet<object>()
+
+// HAP uses the same one-shot callback for every legacy listener.
+// The flow can observe RTP requests while the camera controller responds.
+const controllerHandlesStreamRequest = (
+    characteristic: Characteristic,
+    event: 'get' | 'set'
+) =>
+    (characteristic.UUID === Characteristic.SetupEndpoints.UUID ||
+        characteristic.UUID ===
+            Characteristic.SelectedRTPStreamConfiguration.UUID) &&
+    characteristic
+        .listeners(event)
+        .some((listener) => !flowRequestListeners.has(listener))
 
 type CharacteristicConfig = {
     characteristicProperties?: string
@@ -115,16 +129,42 @@ const buildCharacteristicUtilsBase = <
 
         // Listen to characteristic events and store the listener functions
         // to be able to remove them later
-        node.onCharacteristicGet = options.getHandlerUsesCharacteristics
+        const onGet = options.getHandlerUsesCharacteristics
             ? (
                   ServiceUtils.onCharacteristicGet as (
                       allCharacteristics: Characteristic[]
                   ) => HAPServiceNodeType['onCharacteristicGet']
               )(service.characteristics)
             : (ServiceUtils.onCharacteristicGet as HAPServiceNodeType['onCharacteristicGet'])
-        node.onCharacteristicSet = ServiceUtils.onCharacteristicSet(
-            service.characteristics
-        )
+        const onSet = ServiceUtils.onCharacteristicSet(service.characteristics)
+        node.onCharacteristicGet = function (callback, context, connection) {
+            onGet.call(
+                this,
+                controllerHandlesStreamRequest(this, 'get')
+                    ? undefined
+                    : callback,
+                context,
+                connection
+            )
+        }
+        node.onCharacteristicSet = function (
+            value,
+            callback,
+            context,
+            connection
+        ) {
+            onSet.call(
+                this,
+                value,
+                controllerHandlesStreamRequest(this, 'set')
+                    ? undefined
+                    : callback,
+                context,
+                connection
+            )
+        }
+        flowRequestListeners.add(node.onCharacteristicGet)
+        flowRequestListeners.add(node.onCharacteristicSet)
         node.onCharacteristicChange = ServiceUtils.onCharacteristicChange(
             service.characteristics
         )

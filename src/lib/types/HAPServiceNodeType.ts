@@ -1,6 +1,7 @@
 import type {
     Accessory,
     AdaptiveLightingController,
+    CameraController,
     Characteristic,
     CharacteristicChange,
     CharacteristicGetCallback,
@@ -39,14 +40,14 @@ type HAPServiceNodeType = NodeType & {
     topic_in: string
     onCharacteristicGet: (
         this: Characteristic,
-        callback: CharacteristicGetCallback,
+        callback: CharacteristicGetCallback | undefined,
         context: CharacteristicContext,
         connection?: HAPConnection
     ) => void
     onCharacteristicSet: (
         this: Characteristic,
         value: CharacteristicValue,
-        callback: CharacteristicSetCallback,
+        callback: CharacteristicSetCallback | undefined,
         context: CharacteristicContext,
         connection?: HAPConnection
     ) => void
@@ -59,6 +60,7 @@ type HAPServiceNodeType = NodeType & {
     reachable?: boolean
     nodeStatusUtils: NodeStatusUtils
     adaptiveLightingController?: AdaptiveLightingController
+    cameraController?: CameraController
 }
 
 export default HAPServiceNodeType

@@ -13,7 +13,10 @@ import {
     HapStatusError,
     type Service,
 } from '@homebridge/hap-nodejs'
-import { configureCamera } from '../camera/CameraControl'
+import {
+    configureCamera,
+    releaseCameraController,
+} from '../camera/CameraControl'
 import type { HAPConnection } from '../hap/hap-nodejs'
 import NRCHKBError from '../NRCHKBError'
 import type HAPServiceConfigType from '../types/HAPServiceConfigType'
@@ -95,7 +98,7 @@ const buildServiceUtils = (node: HAPServiceNodeType) => {
 
     const onCharacteristicGet = function (
         this: Characteristic,
-        callback: CharacteristicGetCallback,
+        callback: CharacteristicGetCallback | undefined,
         context: any,
         connection?: HAPConnection
     ) {
@@ -197,7 +200,7 @@ const buildServiceUtils = (node: HAPServiceNodeType) => {
         function (
             this: Characteristic,
             newValue: CharacteristicValue,
-            callback: CharacteristicSetCallback,
+            callback: CharacteristicSetCallback | undefined,
             context: any,
             connection?: HAPConnection
         ) {
@@ -388,6 +391,8 @@ const buildServiceUtils = (node: HAPServiceNodeType) => {
         }
 
         try {
+            if (node.cameraController)
+                await releaseCameraController(node, removed)
             if (removed && node.accessory) {
                 // This node has been deleted
                 removeAdaptiveLightingController()
@@ -522,12 +527,7 @@ const buildServiceUtils = (node: HAPServiceNodeType) => {
                     'Missing configuration for CameraControl: videoProcessor cannot be empty!'
                 )
             } else {
-                // Use of deprecated method to be replaced with new Camera API
-                // TODO: https://github.com/homebridge/HAP-NodeJS/blob/latest/src/accessories/Camera_accessory.ts
-                // accessory.configureCameraSource(
-                //     new CameraSource(service, config, node)
-                // )
-                configureCamera(accessory, config)
+                configureCamera(accessory, config, node)
             }
         } else {
             log.error('Missing configuration for CameraControl.')

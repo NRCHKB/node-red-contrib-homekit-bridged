@@ -1,4 +1,8 @@
-import type { Accessory, Service } from '@homebridge/hap-nodejs'
+import type {
+    Accessory,
+    CameraController,
+    Service,
+} from '@homebridge/hap-nodejs'
 
 export type NRCHKBPluginCapabilities = {
     camera?: boolean
@@ -92,6 +96,7 @@ export type NRCHKBPluginConfigEntry<TConfig = unknown> = {
 export type NRCHKBPluginAttachContext<TConfig = unknown> = {
     accessory: Accessory
     config: TConfig
+    configureCameraController?: (controller: CameraController) => void
     node?: {
         on: (event: 'close', handler: (removed: boolean) => void) => void
     }

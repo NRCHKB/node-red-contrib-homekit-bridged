@@ -36,8 +36,10 @@ the backup with the previous runtime/package versions if you need to roll back.
 - **Cameras:** the old bundled camera implementation was replaced. `CameraControl`
   remains deprecated in legacy Service nodes; it is no longer supported in Service 2.
   Use Service 2's `Camera` service with the embedded Homebridge Camera FFmpeg plugin.
-  Review the source, still-image source, FFmpeg executable, audio and video settings,
-  and snapshot output wiring after migration. The legacy delegate is not feature
+  Migration carries the legacy FFmpeg executable into the plugin's **Video
+  Processor** setting. Set it to a command name or executable path.
+  Review the source, still-image source, audio and video settings, and snapshot
+  output wiring after migration. The legacy delegate is not feature
   equivalent: live audio is omitted and its recording path uses a test source.
   Do not rely on it for production audio or recording.
 - **Service 2 messages:** event mode now emits context-originated changes and includes

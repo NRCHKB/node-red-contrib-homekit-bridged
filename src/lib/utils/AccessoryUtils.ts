@@ -35,25 +35,20 @@ const buildAccessoryUtils = (node: HAPServiceNodeType) => {
         )
 
         // Check cache first for O(1) lookup
-        if (hostCache.has(subtypeUUID)) {
-            accessory = hostCache.get(subtypeUUID)
+        const cached = hostCache.get(subtypeUUID)
+        if (cached?.bridge === host) {
+            accessory = cached
             log.trace(`Found accessory in cache for subtype ${subtypeUUID}`)
         } else {
-            // Try to find an accessory which contains a service with the same
-            // subtype. Since the UUID of the accessory might have changed the
-            // subtype will be used instead.
-            accessory = host.bridgedAccessories.find((a) => {
-                const service = a.services.find((s) => {
-                    return s.subtype === subtypeUUID
-                })
-
-                return service !== undefined
-            })
-
-            // Cache the result for future lookups
-            if (accessory) {
-                hostCache.set(subtypeUUID, accessory)
-            }
+            // Camera stream services use controller-assigned subtypes. Use the
+            // accessory UUID as well as the service subtype to recover identity.
+            accessory = host.bridgedAccessories.find(
+                (candidate) =>
+                    candidate.UUID === accessoryInformation.UUID ||
+                    candidate.services.some(
+                        (service) => service.subtype === subtypeUUID
+                    )
+            )
         }
 
         if (accessory) {
@@ -192,6 +187,7 @@ const buildAccessoryUtils = (node: HAPServiceNodeType) => {
             `Bridge now has ${host.bridgedAccessories.length} accessories.`
         )
 
+        hostCache.set(subtypeUUID, accessory)
         return accessory
     }
 

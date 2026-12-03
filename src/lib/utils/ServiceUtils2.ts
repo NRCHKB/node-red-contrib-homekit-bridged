@@ -14,10 +14,15 @@ import { logger } from '@nrchkb/logger'
 import { registerEmbeddedPlugins } from '../../plugins/embedded'
 import {
     getPlugin,
+    type NRCHKBPluginAttachContext,
     NRCHKBPluginConfigEntry,
     registerNodeRedPlugins,
     validatePluginAttachments,
 } from '../../plugins/registry'
+import {
+    registerCameraController,
+    releaseCameraController,
+} from '../camera/CameraControl'
 import type {
     HAPConnection,
     HAPUsername,
@@ -241,7 +246,7 @@ const buildServiceUtils2 = (node: HAPService2NodeType) => {
     const onCharacteristicGet = (allCharacteristics: Characteristic[]) =>
         function (
             this: Characteristic,
-            callback: CharacteristicGetCallback,
+            callback: CharacteristicGetCallback | undefined,
             _context: any,
             connection?: HAPConnection
         ) {
@@ -284,7 +289,7 @@ const buildServiceUtils2 = (node: HAPService2NodeType) => {
                 )
             }
 
-            if (node.config.useEventCallback) {
+            if (callback && node.config.useEventCallback) {
                 const callbackID = Storage.saveCallback({
                     event: CharacteristicEventTypes.GET,
                     callback: delayedCallback,
@@ -313,7 +318,7 @@ const buildServiceUtils2 = (node: HAPService2NodeType) => {
         function (
             this: Characteristic,
             newValue: CharacteristicValue,
-            callback: CharacteristicSetCallback,
+            callback: CharacteristicSetCallback | undefined,
             _context: any,
             connection?: HAPConnection
         ) {
@@ -511,6 +516,8 @@ const buildServiceUtils2 = (node: HAPService2NodeType) => {
         }
 
         try {
+            if (node.cameraController)
+                await releaseCameraController(node, removed)
             if (removed && node.accessory) {
                 // This node has been deleted
                 ServiceUtilsLegacy.removeAdaptiveLightingController()
@@ -551,34 +558,26 @@ const buildServiceUtils2 = (node: HAPService2NodeType) => {
             id?: string
             type?: string
             pluginId?: string
-            attachNRCHKBPlugin?: (context: {
-                accessory: Accessory
-                config: unknown
-                node?: {
-                    on: (
-                        event: 'close',
-                        handler: (removed: boolean) => void
-                    ) => void
-                }
-                RED?: {
-                    nodes: {
-                        getNode: (id: string) => unknown
-                    }
-                }
-                serviceInformation: {
-                    name: string
-                    UUID: string
-                    serviceName: string
-                    config: Record<string, unknown>
-                }
-            }) => Service | Promise<Service>
+            attachNRCHKBPlugin?: (
+                context: NRCHKBPluginAttachContext
+            ) => Service | Promise<Service>
         }
 
-        const createAttachContext = (config: unknown) => ({
+        const createAttachContext = (
+            config: unknown
+        ): NRCHKBPluginAttachContext => ({
             accessory,
             config,
             node,
             RED: node.RED,
+            configureCameraController: (controller) => {
+                if (node.nrchkbClosing) {
+                    throw new NRCHKBError(
+                        'Camera service closed during plugin setup.'
+                    )
+                }
+                registerCameraController(node, accessory, controller)
+            },
             serviceInformation: {
                 name: serviceInformation.name,
                 UUID: serviceInformation.UUID,
@@ -639,23 +638,45 @@ const buildServiceUtils2 = (node: HAPService2NodeType) => {
             ...pluginEntries.map((pluginEntry) => pluginEntry.id),
         ])
 
-        for (const pluginNode of pluginNodes) {
-            await pluginNode.attach(createAttachContext({}))
+        let cameraService: Service | undefined
+        const useCameraService = (service: Service) => {
+            if (
+                serviceInformation.serviceName === 'Camera' &&
+                service?.UUID === Service.CameraRTPStreamManagement.UUID
+            ) {
+                cameraService = service
+            }
         }
 
-        if (pluginEntries.length) {
-            for (const pluginConfig of pluginEntries) {
-                const pluginDefinition = getPlugin(pluginConfig.id)
-                if (!pluginDefinition) {
-                    throw new NRCHKBError(
-                        `Camera plugin "${pluginConfig.id}" is not registered.`
-                    )
-                }
+        for (const pluginNode of pluginNodes) {
+            useCameraService(await pluginNode.attach(createAttachContext({})))
+        }
 
-                await pluginDefinition.factory.attach({
-                    ...createAttachContext(pluginConfig.config),
-                })
+        for (const pluginConfig of pluginEntries) {
+            const pluginDefinition = getPlugin(pluginConfig.id)
+            if (!pluginDefinition) {
+                throw new NRCHKBError(
+                    `Camera plugin "${pluginConfig.id}" is not registered.`
+                )
             }
+
+            useCameraService(
+                await pluginDefinition.factory.attach(
+                    createAttachContext(pluginConfig.config)
+                )
+            )
+        }
+
+        if (cameraService) {
+            const previousService = accessory.services.find(
+                (service) => service.subtype === serviceInformation.UUID
+            )
+            if (previousService && previousService !== cameraService) {
+                ServiceUtilsLegacy.removeAdaptiveLightingController()
+                accessory.removeService(previousService)
+            }
+            parentService?.addLinkedService(cameraService)
+            return cameraService
         }
 
         const serviceName =

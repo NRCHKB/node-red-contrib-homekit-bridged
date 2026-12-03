@@ -642,7 +642,7 @@ export class CameraDelegate
                 : []
 
         this.server = new MP4StreamingServer(
-            'ffmpeg',
+            this.config?.cameraConfigVideoProcessor || 'ffmpeg',
             `-f lavfi -i \
       testsrc=s=${this.configuration.videoCodec.resolution[0]}x${this.configuration.videoCodec.resolution[1]}:r=${this.configuration.videoCodec.resolution[2]}`.split(
                 / /g

@@ -1,3 +1,4 @@
+import { Accessory, uuid } from '@homebridge/hap-nodejs'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
     HOMEBRIDGE_CAMERA_FFMPEG_PLUGIN_ID,
@@ -5,6 +6,9 @@ import {
     registerEmbeddedPlugins,
 } from '../../plugins/embedded'
 import { clearPluginsForTest, getPlugin } from '../../plugins/registry'
+
+const { homebridgeCameraFfmpegPluginFactory } =
+    require('../../../build/plugins/embedded/homebridge-camera-ffmpeg') as typeof import('../../plugins/embedded/homebridge-camera-ffmpeg')
 
 describe('Homebridge Camera FFmpeg embedded plugin', () => {
     afterEach(() => {
@@ -122,5 +126,43 @@ describe('Homebridge Camera FFmpeg embedded plugin', () => {
             audio: false,
             debug: false,
         })
+    })
+
+    it('uses the migrated FFmpeg executable and handles an empty video filter', async () => {
+        const executable = '/opt/Camera Tools/bin/ffmpeg'
+        const accessory = new Accessory(
+            'Front Camera',
+            uuid.generate('ffmpeg-plugin-test')
+        )
+        const service = await homebridgeCameraFfmpegPluginFactory.attach({
+            accessory,
+            config: mapLegacyCameraConfigToPluginConfig({
+                cameraConfigVideoProcessor: executable,
+                cameraConfigVideoFilter: '',
+            }),
+            serviceInformation: {
+                name: 'Front Camera',
+                UUID: accessory.UUID,
+                serviceName: 'Camera',
+                config: {},
+            },
+        })
+
+        expect(accessory.services).toContain(service)
+        const { delegate } = accessory['controllers'].camera
+            .controller as unknown as {
+            delegate: {
+                videoProcessor: string
+                determineResolution: (
+                    request: { width: number; height: number },
+                    isSnapshot: boolean
+                ) => { videoFilter: string }
+            }
+        }
+        expect(delegate.videoProcessor).toBe(executable)
+        expect(
+            delegate.determineResolution({ width: 640, height: 480 }, false)
+                .videoFilter
+        ).toMatch(/^scale=/)
     })
 })

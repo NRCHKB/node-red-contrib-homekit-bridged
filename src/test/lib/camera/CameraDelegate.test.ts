@@ -1,7 +1,11 @@
 import {
     Accessory,
+    AudioBitrate,
+    AudioRecordingCodecType,
+    AudioRecordingSamplerate,
     H264Level,
     H264Profile,
+    MediaContainerType,
     SRTPCryptoSuites,
     StreamRequestTypes,
     uuid,
@@ -83,6 +87,8 @@ vi.mock('node:child_process', () => ({
 
 import { configureCamera } from '../../../lib/camera/CameraControl'
 import { CameraDelegate } from '../../../lib/camera/CameraDelegate'
+import { MP4StreamingServer } from '../../../lib/camera/MP4StreamingServer'
+import type CameraConfigType from '../../../lib/types/CameraConfigType'
 
 loggerSetup({
     debugEnabled: true,
@@ -237,6 +243,52 @@ describe('CameraDelegate', () => {
         })
 
         expect(configureController).toHaveBeenCalledTimes(1)
+    })
+
+    it('uses the configured FFmpeg executable for recording', async () => {
+        const executable = '/opt/Camera Tools/bin/ffmpeg'
+        const camera = new CameraDelegate(
+            new Accessory('Camera', uuid.generate('camera-recording-test')),
+            { cameraConfigVideoProcessor: executable } as CameraConfigType
+        )
+        camera.updateRecordingConfiguration({
+            prebufferLength: 4000,
+            eventTriggerTypes: [],
+            mediaContainerConfiguration: {
+                type: MediaContainerType.FRAGMENTED_MP4,
+                fragmentLength: 4000,
+            },
+            videoCodec: {
+                type: VideoCodecType.H264,
+                parameters: {
+                    profile: H264Profile.BASELINE,
+                    level: H264Level.LEVEL3_1,
+                    bitRate: 300,
+                    iFrameInterval: 1000,
+                },
+                resolution: [320, 240, 15],
+            },
+            audioCodec: {
+                type: AudioRecordingCodecType.AAC_LC,
+                audioChannels: 1,
+                bitrateMode: AudioBitrate.VARIABLE,
+                bitrate: 32,
+                samplerate: AudioRecordingSamplerate.KHZ_32,
+            },
+        })
+
+        const start = vi
+            .spyOn(MP4StreamingServer.prototype, 'start')
+            .mockImplementation(async function (this: MP4StreamingServer) {
+                expect(this.ffmpegPath).toBe(executable)
+                this.destroy()
+            })
+        try {
+            await camera.handleRecordingStreamRequest(1).next()
+            expect(start).toHaveBeenCalledOnce()
+        } finally {
+            start.mockRestore()
+        }
     })
 
     it('applies flip filters even when no custom video filter is configured', async () => {

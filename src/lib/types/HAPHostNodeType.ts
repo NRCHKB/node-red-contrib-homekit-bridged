@@ -14,6 +14,7 @@ type HAPHostNodeType = NodeType & {
     published: boolean
     bridgeUsername: string
     paired: boolean
+    nrchkbClosing?: boolean
     publish: () => boolean
     hostType: HostType
     host: Accessory

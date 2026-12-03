@@ -16,6 +16,7 @@ import {
     it,
     vi,
 } from 'vitest'
+import { migrateNode } from '../../lib/migration/NodeMigration'
 import { createAutomaticHomebridgeCameraFfmpegPluginEntry } from '../../plugins/embedded'
 import {
     describeCommonSwitchServiceBehavior,
@@ -25,6 +26,7 @@ import { switchService2BridgeFlow } from '../test-utils/data'
 import {
     configureNodeRedTestSettings,
     getServiceNode,
+    type TestFlowNode,
     waitForInput,
     withTestStorage,
 } from '../test-utils/vitest-helper'
@@ -32,7 +34,9 @@ import {
 const homekitBridgeNode = require('../../../build/nodes/bridge')
 const nrchkb = withTestStorage(require('../../../build/nodes/nrchkb'))
 const pluginInstanceNode = require('../../../build/nodes/plugin-instance')
+const homekitServiceNode = require('../../../build/nodes/service')
 const homekitService2Node = require('../../../build/nodes/service2')
+const homekitStandaloneNode = require('../../../build/nodes/standalone')
 const { registerPlugin } = require('../../../build/plugins/registry')
 
 const createFakePluginNode = (order: string[]) => (RED: any) => {
@@ -253,6 +257,85 @@ describe('Service2 Node', () => {
         expect(s1.service.UUID).toBe('00000110-0000-1000-8000-0026BB765291')
         expect(s1.config.serviceName).toBe('Camera')
     })
+
+    it.each(['bridge', 'standalone'])(
+        'replaces a running camera controller on migration and modified-node redeploy on a %s host',
+        async (host) => {
+            const { serviceId, bridgeId, flow } = switchService2BridgeFlow()
+            const legacy = {
+                ...flow[0],
+                type: 'homekit-service',
+                serviceName: 'CameraControl',
+                cameraConfigSource: '-f lavfi -i testsrc=s=320x240:r=15',
+                cameraConfigVideoProcessor: 'ffmpeg',
+                cameraConfigMaxStreams: 1,
+            }
+            if (host === 'standalone') {
+                Object.assign(flow[1], {
+                    type: 'homekit-standalone',
+                    accessoryCategory: 17,
+                })
+                Object.assign(legacy, {
+                    hostType: '1',
+                    accessoryId: bridgeId,
+                    bridge: '',
+                })
+            }
+            const doorbellId = `${serviceId}-doorbell`
+            const doorbell: TestFlowNode = {
+                ...legacy,
+                id: doorbellId,
+                isParent: false,
+                parentService: serviceId,
+                name: 'Doorbell',
+                serviceName: 'Doorbell',
+                wires: [[], []],
+            }
+            const rest = [doorbell, ...flow.slice(1)]
+            await helper.load(
+                [
+                    nrchkb,
+                    homekitBridgeNode,
+                    homekitStandaloneNode,
+                    homekitServiceNode,
+                    homekitService2Node,
+                ],
+                [legacy, ...rest]
+            )
+            const original = getServiceNode(serviceId)
+            await waitForService(original)
+            await waitForService(getServiceNode(doorbellId))
+            const { accessory, hostNode } = original
+            const migrated = migrateNode({ ...legacy }).node as TestFlowNode
+            original.service.updateCharacteristic(Characteristic.Active, false)
+
+            for (const topic of ['migrated', 'redeployed']) {
+                const updated: TestFlowNode = { ...migrated, topic }
+                await helper.setFlows([updated, ...rest], 'nodes')
+                const current = getServiceNode(serviceId)
+                await waitForService(current)
+                const linked = getServiceNode(doorbellId)
+                await waitForService(linked)
+                expect(current.hostNode === hostNode).toBe(true)
+                expect(current.accessory === accessory).toBe(true)
+                if (host === 'bridge') {
+                    expect(hostNode.host.bridgedAccessories).toHaveLength(1)
+                }
+                const streamServices = current.accessory.services.filter(
+                    (service) =>
+                        service.UUID === Service.CameraRTPStreamManagement.UUID
+                )
+                expect(streamServices).toHaveLength(1)
+                expect(streamServices[0] === current.service).toBe(true)
+                expect(current.service.linkedServices).toContain(linked.service)
+                expect(
+                    current.service.getCharacteristic(Characteristic.Active)
+                        .value
+                ).toBe(0)
+            }
+        },
+        15000
+    )
 
     it('emits legacy onChange messages when outputMode is legacy', async () => {
         const { serviceId, flow } = switchService2BridgeFlow()

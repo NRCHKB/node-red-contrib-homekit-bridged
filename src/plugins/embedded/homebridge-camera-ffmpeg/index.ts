@@ -1,5 +1,8 @@
-import type { Accessory, Service } from '@homebridge/hap-nodejs'
-import { Service as HAPService } from '@homebridge/hap-nodejs'
+import type {
+    Accessory,
+    CameraController,
+    Service,
+} from '@homebridge/hap-nodejs'
 import { logger } from '@nrchkb/logger'
 import type {
     NRCHKBPluginAttachContext,
@@ -73,7 +76,7 @@ type StreamingDelegateModule = {
         accessory: Accessory,
         videoProcessor?: string
     ) => {
-        controller: unknown
+        controller: CameraController
     }
 }
 
@@ -174,6 +177,11 @@ const getCameraConfig = (
     motionDoorbell: context.config.camera?.motionDoorbell,
     videoConfig: {
         ...context.config.camera?.videoConfig,
+        // The upstream delegate treats an empty string as a filter before
+        // appending its resize filters.
+        videoFilter:
+            context.config.camera?.videoConfig?.videoFilter?.trim() ||
+            undefined,
     },
 })
 
@@ -295,7 +303,7 @@ export const homebridgeCameraFfmpegPluginMetadata: NRCHKBPluginMetadata = {
             {
                 title: 'FFmpeg',
                 description:
-                    'Configure the command arguments used for HomeKit camera snapshots and live video.',
+                    'Set the FFmpeg command name or executable path and configure the camera arguments.',
                 fields: [
                     {
                         path: 'videoProcessor',
@@ -539,12 +547,14 @@ export const homebridgeCameraFfmpegPluginFactory: NRCHKBPluginFactory<Homebridge
                 context.config.videoProcessor
             )
 
-            context.accessory.configureController(delegate.controller as never)
+            if (context.configureCameraController) {
+                context.configureCameraController(delegate.controller)
+            } else {
+                context.accessory.configureController(delegate.controller)
+            }
 
-            const service = context.accessory.services.find(
-                (candidate) =>
-                    candidate.UUID === HAPService.CameraRTPStreamManagement.UUID
-            )
+            const service =
+                delegate.controller.streamManagements[0]?.getService()
 
             if (!service) {
                 throw new Error(
