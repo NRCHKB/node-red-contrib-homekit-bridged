@@ -78,7 +78,7 @@ npm run migrate:service2 -- flows.json flows-service2.json
 Review the result before importing/deploying it. Restart Node-RED after upgrading,
 refresh the editor, and verify pairing, Home app control, linked services, Adaptive
 Lighting, cameras and a full redeploy on your installation. See the
-[2.0 changelog](CHANGELOG.md#200---2026-12-27) for changes and contributor credits.
+[2.0 changelog](CHANGELOG.md#200---2026-12-28) for changes and contributor credits.
 
 ### Getting Started
 
