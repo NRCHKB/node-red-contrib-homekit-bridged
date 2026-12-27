@@ -2,7 +2,7 @@
 
 ##### This project is now based on [Node-RED 5.0](https://nodered.org/blog/2026/06/09/version-5-0-released).
 
-##### Before upgrading, make sure that you are using Node-RED 5.x and Node.js 22.20.0 or newer.
+##### Before upgrading, make sure that you are using Node-RED 5.0.0 or newer and Node.js 22.20.0+ (22.x), 24.x, or 26.x.
 
 ##### Node.js 24 is recommended for new installations and Docker-based deployments.
 
@@ -13,13 +13,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.0.0] - 2026-11-15
+## [2.0.0] - 2026-12-27
 
 Backward compatibility was lost for custom mDNS configuration.
 Legacy `CameraControl` remains available only in `homekit-service` and is deprecated. New and migrated camera flows
 should use the `Camera` service in `homekit-service2` with the embedded Homebridge Camera FFmpeg plugin.
-Node-RED `5.0.0` or newer and Node.js `22.20.0` or newer are now required. Node.js `24` is recommended for new
-installations and Docker-based deployments.
+The minimum supported Node-RED version is `5.0.0`. Use Node.js `22.20.0` or later in the 22.x line, Node.js 24.x,
+or Node.js 26.x. See the [README upgrade notes](README.md#upgrading-from-1x-to-20).
 
 ### Added
 
@@ -30,30 +30,30 @@ installations and Docker-based deployments.
 - New camera controller API with snapshots, live streaming, and fragmented MP4 recording infrastructure.
   The legacy delegate omits live audio and records a test source; use the plugin-backed camera path and see
   the [README upgrade notes](README.md#upgrading-from-1x-to-20) for compatibility limitations.
-- Service node migration support for converting legacy `homekit-service` nodes to `homekit-service2` nodes,
-  including conversion of `CameraControl` to the plugin-backed `Camera` service.
+- Service node migration support for converting legacy `homekit-service` nodes to `homekit-service2` nodes.
+  Migration converts `CameraControl` to the plugin-backed `Camera` service and carries over the custom FFmpeg executable.
 - Node migration API endpoints for editor-driven and script-driven migrations:
   `POST /nrchkb/migration/node` and `POST /nrchkb/migration/flow`.
 - `npm run migrate:service2` helper for migrating exported Node-RED flow files.
 - Legacy output mode for migrated Service 2 nodes, preserving the previous two-output behavior and the
   three-output behavior used by `CameraControl`.
 - `homekit-service2` is registered as a standard node type instead of being gated by `NRCHKB_EXPERIMENTAL`.
-- Plugin registry for embedded NRCHKB integrations and future external plugins, including metadata validation,
+- Experimental plugin registry for embedded NRCHKB integrations, including metadata validation,
   duplicate stable ID protection, package-scoped plugin IDs, capability flags, prerequisites, single-instance flags,
   upstream attribution metadata, and a shared editor schema for plugin-provided configuration fields.
 - New `homekit-plugin-instance` config node for plugin-backed HomeKit integrations.
-- Embedded `Homebridge Camera FFmpeg` plugin integration backed by
-  `@homebridge-plugins/homebridge-camera-ffmpeg`, with upstream authors credited separately from the NRCHKB
-  integration author.
-- Embedded `Homebridge UniFi Protect` plugin integration backed by `homebridge-unifi-protect` 8.1.0, with UniFi Protect
-  controller configuration and camera discovery.
-  Two-way audio and HomeKit Secure Video capabilities are marked experimental in plugin metadata.
+- Embedded [Homebridge Camera FFmpeg 4.4.0](https://github.com/homebridge-plugins/homebridge-camera-ffmpeg/releases/tag/v4.4.0)
+  for snapshots, live video and audio, and experimental recording.
+- Embedded [Homebridge UniFi Protect 8.5.3](https://github.com/hjdhjd/homebridge-unifi-protect/releases/tag/v8.5.3)
+  for controller configuration and camera discovery. Requires UniFi Protect 7 or later and attaches the selected
+  camera to the configured NRCHKB accessory. Two-way audio and HomeKit Secure Video are experimental.
 - New `homekit-unifi-controller` config node with username/password credentials, controller address, application,
   self-signed certificate, and override address settings.
 - Custom `Camera` service for `homekit-service2`; selecting it automatically attaches the embedded Homebridge Camera
   FFmpeg plugin while the editor renders plugin metadata and configuration from the generic plugin metadata API.
 - Plugin management UI for `homekit-service2`, with an Add plugin dialog, compatibility filtering, compact plugin
-  overview, and plugin-specific editor sections rendered from registered plugin metadata.
+  overview, and plugin-specific editor sections rendered from registered plugin metadata. The Add plugin dialog
+  flags the plugin system as experimental.
 - Advertiser recommendation API for Bridge and Standalone Accessory editors.
 - Pairing QR code support for unpaired Bridge and Standalone Accessory editors
   [#67](https://github.com/NRCHKB/node-red-contrib-homekit-bridged/issues/67).
@@ -74,11 +74,11 @@ installations and Docker-based deployments.
 ### Changed
 
 - Replaced `hap-nodejs` 0.12.3 with
-  [`@homebridge/hap-nodejs` 2.3.0](https://github.com/homebridge/HAP-NodeJS/releases/tag/v2.3.0) and added a local
-  compatibility wrapper for HAP-NodeJS types.
-- Updated the Node-RED runtime baseline to `5.0.0` or newer.
-- Node.js `22.20.0` or newer is now required; Node.js `24` is recommended for new installations and Docker-based
-  deployments [#578](https://github.com/NRCHKB/node-red-contrib-homekit-bridged/issues/578).
+  [`@homebridge/hap-nodejs` 2.4.0](https://github.com/homebridge/HAP-NodeJS/releases/tag/v2.4.0).
+  HomeKit refreshes accessory configurations once and retains pairings. Camera Record Audio, status light,
+  and Manually Disabled writes require a home administrator.
+- Node.js `24` is recommended for new installations and Docker deployments
+  [#578](https://github.com/NRCHKB/node-red-contrib-homekit-bridged/issues/578).
 - Deprecated legacy `CameraControl` for `homekit-service` and removed it from the `homekit-service2` service selector.
 - Made the existing custom characteristic API available without `NRCHKB_EXPERIMENTAL`
   [#52](https://github.com/NRCHKB/node-red-contrib-homekit-bridged/issues/52).
@@ -94,12 +94,11 @@ installations and Docker-based deployments.
 - Improved host/service lifecycle handling, including synchronous `nrchkb` registration, cleaner close/unpublish
   behavior, and node status timeout cleanup
   [#477](https://github.com/NRCHKB/node-red-contrib-homekit-bridged/issues/477).
-- Replaced the TypeScript compiler build path with an esbuild-based build and watch workflow.
-- Migrated formatting and linting from ESLint and Prettier to Biome.
-- Migrated the test runner from Mocha to Vitest.
-- Updated TypeScript to 7.0, Node-RED and its registry to 5.0.9, Biome, ciao, concurrently, esbuild, Vitest,
-  semver, uuid, Husky, and related dependencies. TypeScript now has an explicit typecheck step; its removed legacy
-  module-resolution setting is replaced with bundler resolution to match the esbuild pipeline.
+- Replaced the TypeScript compiler build path with esbuild and added a separate TypeScript 7.1.2 type check using
+  bundler module resolution.
+- Migrated formatting and linting from ESLint and Prettier to Biome 2.6.12, and tests from Mocha to Vitest 5.1.2.
+- Updated the locked Node-RED test runtime and registry to 5.0.12.
+- Updated the build and watch tools to glob 15.0.16 and concurrently 10.1.0, and the ciao mDNS dependency to 1.4.2.
 - Updated `@nrchkb/logger` to `3.3.0` for scoped log-level support.
 - Updated CI to run on Node.js `22`, `24`, and `26` across Ubuntu, Windows, and macOS, with `test:ci`, linting, typechecking, and
   fail-fast disabled for the matrix.
@@ -110,7 +109,6 @@ installations and Docker-based deployments.
   and Husky hooks; pinned npm 10.9.4 with an explicit `lockfile:sync` helper for reproducible installs.
 - Documented the upgrade procedure and compatibility changes in the README, including Service 2 context
   events and upstream camera characteristic metadata changes from boolean to `uint8`.
-- Added a local release audit record and documented why mutation, build and package checks must run sequentially.
 
 ### Fixed
 
@@ -142,10 +140,9 @@ installations and Docker-based deployments.
 - Fixed setup-message handling so malformed messages report a clear error while the node keeps waiting;
   a valid setup message removes the temporary listener and initializes the service.
 - Fixed custom characteristic refresh so removed definitions are deleted and existing listeners are not duplicated.
-- Fixed Adaptive Lighting being lost after a host restart (e.g. full deploy) followed by a Node-RED restart: Adaptive
-  Lighting controllers of the replaced host are stopped and detached from controller storage after unpublish, and the
-  storage is saved once so the new host restores complete data. A deleted Lightbulb node removes its Adaptive Lighting
-  controller from the accessory, so a host that keeps running does not hold it until the next restart
+- Preserve Adaptive Lighting across host redeploys and Node-RED restarts. Stop the previous controllers after
+  unpublishing and wait for controller storage to save before the replacement host loads it. Deleting a Lightbulb
+  node removes its Adaptive Lighting controller from the accessory immediately
   [#584](https://github.com/NRCHKB/node-red-contrib-homekit-bridged/pull/584). Thanks to
   [@fduch2k](https://github.com/fduch2k) for the fix and regression tests.
 - Remove the old Adaptive Lighting controller when a service changes type, allowing a Lightbulb changed to another
@@ -192,8 +189,7 @@ Upstream credit remains with the authors and contributors of [HAP-NodeJS](https:
 
 ### Changed
 
-- Updated hap-nodejs [0.12.3-beta.18 to 0.12.3](https://github.com/homebridge/HAP-NodeJS/blob/latest/CHANGELOG.md) (
-  features
+- Updated hap-nodejs [0.12.3-beta.18 to 0.12.3](https://github.com/homebridge/HAP-NodeJS/blob/latest/CHANGELOG.md) (features
   and bug fixes)
 - Dependencies upgrade
 
@@ -211,8 +207,7 @@ Upstream credit remains with the authors and contributors of [HAP-NodeJS](https:
 
 ### Fixed
 
-- Fix bad listeners detachment for
-  characteristics [#563](https://github.com/NRCHKB/node-red-contrib-homekit-bridged/issues/563)
+- Fix bad listeners detachment for characteristics [#563](https://github.com/NRCHKB/node-red-contrib-homekit-bridged/issues/563)
 
 ## [1.7.0] - 2024-09-19
 
@@ -224,13 +219,11 @@ Upstream credit remains with the authors and contributors of [HAP-NodeJS](https:
 ### Added
 
 - Adaptive Lighting support [#335](https://github.com/NRCHKB/node-red-contrib-homekit-bridged/issues/335)
-- By default, registered Eve.app Characteristics for power management - for existing setup, requires old custom
-  characteristics file to be removed
+- By default, registered Eve.app Characteristics for power management - for existing setup, requires old custom characteristics file to be removed
 
 ### Changed
 
-- Updated hap-nodejs [0.11.1 to 0.12.3-beta.18](https://github.com/homebridge/HAP-NodeJS/blob/latest/CHANGELOG.md) (
-  features
+- Updated hap-nodejs [0.11.1 to 0.12.3-beta.18](https://github.com/homebridge/HAP-NodeJS/blob/latest/CHANGELOG.md) (features
   and bug fixes)
 - Dependencies upgrade
 - Node `10`, `12` and `16` no longer supported, use Node 20! Or at least 18

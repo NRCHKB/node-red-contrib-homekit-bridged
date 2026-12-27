@@ -138,6 +138,7 @@ const createHost = (id: string) => {
         },
         restart: () => handlers.get('close')?.(false, vi.fn()),
         remove: () => handlers.get('close')?.(true, vi.fn()),
+        settle: () => HAPStorage.records().settled(storageKey),
         // What a later Node-RED run would load from disk for the lamp.
         storedTransitionStart: (): number | undefined => {
             const file = path.join(storageDir, storageKey)
@@ -227,6 +228,7 @@ describe('HAPHostNode Adaptive Lighting with HAP storage', () => {
         renew(live.controller, renewed)
         // the curve the replaced host was running ends meanwhile
         await vi.advanceTimersByTimeAsync(2 * MINUTE)
+        await live.settle()
 
         expect(live.storedTransitionStart()).toBe(renewed)
         expect(activeTransitionStart(live.controller)).toBe(renewed)
@@ -254,12 +256,14 @@ describe('HAPHostNode Adaptive Lighting with HAP storage', () => {
 
         // the queued save of the replaced host runs after the replacing host loaded
         await vi.advanceTimersByTimeAsync(SECOND)
+        await live.settle()
         expect(live.storedTransitionStart()).toBe(renewed)
 
         await vi.advanceTimersByTimeAsync(HOUR)
         const next = Date.now()
         renew(live.controller, next)
         await vi.advanceTimersByTimeAsync(SECOND)
+        await live.settle()
         expect(live.storedTransitionStart()).toBe(next)
     })
 
@@ -269,10 +273,10 @@ describe('HAPHostNode Adaptive Lighting with HAP storage', () => {
         old.seed(Date.now() - HOUR)
         old.publish()
 
-        const storage = HAPStorage.storage()
-        const setItem = vi.spyOn(storage, 'setItemSync')
-        const removeItem = vi.spyOn(storage, 'removeItemSync')
         await old.remove()
+        const storage = HAPStorage.records()
+        const setItem = vi.spyOn(storage, 'setItem')
+        const removeItem = vi.spyOn(storage, 'removeItem')
         // past the end of the transition the deleted host was running
         await vi.advanceTimersByTimeAsync(DAY)
 

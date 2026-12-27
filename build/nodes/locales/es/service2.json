@@ -109,6 +109,7 @@
             "chooseDependencyFirst": "Elige primero una dependencia",
             "editPluginSettings": "Editar ajustes del plugin",
             "editPluginSettingsFor": "Editar ajustes del plugin para",
+            "experimentalWarning": "El sistema de plugins de NRCHKB es experimental y podría cambiar en futuras versiones.",
             "features": "Funciones:",
             "maxConfigNodes": "Este servicio ya tiene el numero maximo de nodos de configuracion de plugin.",
             "metadataLoadFailed": "No se pudieron cargar los metadatos de plugins de NRCHKB.",

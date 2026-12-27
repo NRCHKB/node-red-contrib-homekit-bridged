@@ -109,6 +109,7 @@
             "chooseDependencyFirst": "Choisir d\u0027abord une dependance",
             "editPluginSettings": "Modifier les reglages du plugin",
             "editPluginSettingsFor": "Modifier les reglages du plugin pour",
+            "experimentalWarning": "Le système de plugins de NRCHKB est expérimental et peut changer dans les prochaines versions.",
             "features": "Fonctionnalites :",
             "maxConfigNodes": "Ce service a deja le nombre maximal de nodes de configuration de plugin.",
             "metadataLoadFailed": "Impossible de charger les metadonnees des plugins NRCHKB.",

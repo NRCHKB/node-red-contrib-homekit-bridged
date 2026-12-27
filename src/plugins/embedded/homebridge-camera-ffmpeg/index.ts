@@ -146,14 +146,6 @@ const createHomebridgeLogger = () => {
     }
 }
 
-const createHomebridgeApiShim = () => ({
-    on: (_event: string, _handler: () => void) => {
-        // Node-RED owns process lifecycle; service close handlers clean up
-        // accessory/controller state. The upstream delegate only needs this
-        // hook for Homebridge shutdown cleanup.
-    },
-})
-
 const getCameraConfig = (
     context: NRCHKBPluginAttachContext<HomebridgeCameraFfmpegPluginConfig>
 ): NonNullable<HomebridgeCameraFfmpegPluginConfig['camera']> => ({
@@ -538,10 +530,15 @@ export const homebridgeCameraFfmpegPluginFactory: NRCHKBPluginFactory<Homebridge
             const module = (await importEsm(
                 '@homebridge-plugins/homebridge-camera-ffmpeg/dist/streamingDelegate.js'
             )) as StreamingDelegateModule
+            const shutdownHandlers: Array<() => void> = []
             const delegate = new module.StreamingDelegate(
                 createHomebridgeLogger(),
                 getCameraConfig(context),
-                createHomebridgeApiShim(),
+                {
+                    on: (event, handler) => {
+                        if (event === 'shutdown') shutdownHandlers.push(handler)
+                    },
+                },
                 hap,
                 context.accessory,
                 context.config.videoProcessor
@@ -562,6 +559,9 @@ export const homebridgeCameraFfmpegPluginFactory: NRCHKBPluginFactory<Homebridge
                 )
             }
 
+            context.node?.on('close', () => {
+                for (const shutdown of shutdownHandlers.splice(0)) shutdown()
+            })
             return service
         },
     }

@@ -475,27 +475,11 @@ const buildServiceUtils2 = (node: HAPService2NodeType) => {
         }
     }
 
-    const onClose = async (removed: boolean, done: () => void) => {
-        node.nrchkbClosing = true
-
-        if (node.waitForParentTimer) {
-            clearTimeout(node.waitForParentTimer)
-            node.waitForParentTimer = undefined
-        }
-
-        Object.values(node.publishTimers).forEach((timer) => {
-            clearTimeout(timer)
-        })
-        node.publishTimers = {}
-
-        const characteristics = node.service
-            ? node.service.characteristics.concat(
-                  node.service.optionalCharacteristics
-              )
-            : []
-
-        characteristics.forEach((characteristic) => {
-            // cleanup all node specific listeners
+    const removeCharacteristicListeners = (service?: Service) => {
+        const characteristics =
+            service?.characteristics.concat(service.optionalCharacteristics) ??
+            []
+        for (const characteristic of characteristics) {
             if (node.onCharacteristicGet) {
                 characteristic.removeListener('get', node.onCharacteristicGet)
             }
@@ -508,7 +492,22 @@ const buildServiceUtils2 = (node: HAPService2NodeType) => {
                     node.onCharacteristicChange
                 )
             }
+        }
+    }
+
+    const onClose = async (removed: boolean, done: () => void) => {
+        node.nrchkbClosing = true
+
+        if (node.waitForParentTimer) {
+            clearTimeout(node.waitForParentTimer)
+            node.waitForParentTimer = undefined
+        }
+
+        Object.values(node.publishTimers).forEach((timer) => {
+            clearTimeout(timer)
         })
+        node.publishTimers = {}
+        removeCharacteristicListeners(node.service)
 
         if (node.config.isParent && node.accessory && node.onIdentify) {
             // remove identify listener to prevent errors with undefined values
@@ -577,6 +576,50 @@ const buildServiceUtils2 = (node: HAPService2NodeType) => {
                     )
                 }
                 registerCameraController(node, accessory, controller)
+
+                // A network camera can finish controller setup after its flow
+                // has started with a placeholder RTP service.
+                const previous = node.service
+                const stream = controller.streamManagements[0]?.getService()
+                if (
+                    !stream ||
+                    !previous ||
+                    previous === stream ||
+                    previous.UUID !== Service.CameraRTPStreamManagement.UUID
+                )
+                    return
+
+                for (const service of accessory.services) {
+                    if (service.linkedServices.includes(previous)) {
+                        service.removeLinkedService(previous)
+                        service.addLinkedService(stream)
+                    }
+                }
+                for (const service of previous.linkedServices) {
+                    stream.addLinkedService(service)
+                }
+                for (const child of node.childNodes ?? []) {
+                    if (child.parentService === previous)
+                        child.parentService = stream
+                }
+                removeCharacteristicListeners(previous)
+                if (
+                    !controller.streamManagements.some(
+                        (management) => management.getService() === previous
+                    )
+                )
+                    accessory.removeService(previous)
+
+                const buildCharacteristicUtils: typeof import('./CharacteristicUtils2') =
+                    require('./CharacteristicUtils2')
+                const characteristics = buildCharacteristicUtils(node)
+                node.service = stream
+                node.characteristicProperties = characteristics.load(
+                    stream,
+                    node.config
+                )
+                node.supported =
+                    characteristics.subscribeAndGetSupported(stream)
             },
             serviceInformation: {
                 name: serviceInformation.name,

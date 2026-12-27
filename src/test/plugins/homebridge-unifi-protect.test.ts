@@ -1,3 +1,4 @@
+import { Accessory, Service, uuid } from '@homebridge/hap-nodejs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
     createHomebridgeUniFiProtectCleanup,
@@ -7,9 +8,29 @@ import {
 } from '../../plugins/embedded'
 import { clearPluginsForTest, getPlugin } from '../../plugins/registry'
 
+const { attachHomebridgeUniFiProtectPlugin } =
+    require('../../../build/plugins/embedded/homebridge-unifi-protect') as typeof import('../../plugins/embedded/homebridge-unifi-protect')
+
+type NvrFixture = {
+    login: () => Promise<void>
+    signal: AbortSignal
+    shutdown: () => Promise<void>
+    addHomeKitDevice: (device: Record<string, unknown>) => boolean
+    deviceDescriptors: {
+        camera: {
+            projection: () => object
+            construct: (accessory: Accessory) => {
+                configure: () => void
+                cleanup: () => void
+            }
+        }
+    }
+}
+
 describe('Homebridge UniFi Protect embedded plugin', () => {
     afterEach(() => {
         clearPluginsForTest()
+        vi.restoreAllMocks()
     })
 
     it('registers NRCHKB-owned metadata with upstream attribution', () => {
@@ -81,39 +102,121 @@ describe('Homebridge UniFi Protect embedded plugin', () => {
         })
     })
 
-    it('cleans up UniFi Protect controllers once and tolerates partial cleanup failures', () => {
-        const emit = vi.fn()
-        const cleanupFailure = vi.fn(() => {
-            throw new Error('cleanup failed')
-        })
-        const cleanupSuccess = vi.fn()
-        const disconnect = vi.fn(() => {
-            throw new Error('disconnect failed')
-        })
-        const logout = vi.fn()
+    it('awaits shutdown once and tolerates controller shutdown failures', async () => {
+        const error = vi.fn()
+        const failedShutdown = vi.fn().mockRejectedValue(new Error('failed'))
+        const shutdown = vi.fn().mockResolvedValue(undefined)
         const cleanup = createHomebridgeUniFiProtectCleanup(
             {
                 controllers: [
-                    {
-                        configuredDevices: new Map([
-                            ['camera-1', { cleanup: cleanupFailure }],
-                            ['camera-2', { cleanup: cleanupSuccess }],
-                        ]),
-                        disconnect,
-                        ufpApi: { logout },
-                    },
+                    { addHomeKitDevice: vi.fn(), shutdown: failedShutdown },
+                    { addHomeKitDevice: vi.fn(), shutdown },
                 ],
-            } as never,
-            emit
+            },
+            { error }
         )
 
-        expect(() => cleanup()).not.toThrow()
-        cleanup()
-
-        expect(emit).toHaveBeenCalledTimes(1)
-        expect(cleanupFailure).toHaveBeenCalledTimes(1)
-        expect(cleanupSuccess).toHaveBeenCalledTimes(1)
-        expect(disconnect).toHaveBeenCalledTimes(1)
-        expect(logout).toHaveBeenCalledTimes(1)
+        const result = cleanup()
+        expect(cleanup()).toBe(result)
+        await result
+        expect(failedShutdown).toHaveBeenCalledOnce()
+        expect(shutdown).toHaveBeenCalledOnce()
+        expect(error).toHaveBeenCalledOnce()
     })
+
+    it.each(['camera-id', 'aabbccddeeff'])(
+        'probes FFmpeg and adopts the camera selected by %s on the existing accessory',
+        async (selection) => {
+            const pluginUtils = 'homebridge-plugin-utils'
+            const { FfmpegCodecs } = (await import(pluginUtils)) as {
+                FfmpegCodecs: { probe: () => Promise<object> }
+            }
+            const { ProtectNvr } =
+                require('homebridge-unifi-protect/dist/nvr/nvr.js') as {
+                    ProtectNvr: { prototype: NvrFixture }
+                }
+            const probe = vi.spyOn(FfmpegCodecs, 'probe').mockResolvedValue({})
+            let nvr: NvrFixture | undefined
+            const login = vi
+                .spyOn(ProtectNvr.prototype, 'login')
+                .mockImplementation(async function (this: NvrFixture) {
+                    nvr = this
+                })
+            const accessory = new Accessory('Camera', uuid.generate('existing'))
+            let close:
+                | ((removed: boolean, done: () => void) => void)
+                | undefined
+            const service = await attachHomebridgeUniFiProtectPlugin({
+                accessory,
+                config: { controller: 'controller', camera: selection },
+                node: {
+                    on: (_event, handler) => {
+                        close = handler
+                    },
+                },
+                RED: {
+                    nodes: {
+                        getNode: () => ({
+                            name: 'Test controller',
+                            address: '127.0.0.1',
+                            credentials: { username: 'test', password: 'test' },
+                        }),
+                    },
+                },
+                serviceInformation: {
+                    name: 'Camera',
+                    UUID: 'camera-service',
+                    serviceName: 'Camera',
+                    config: {},
+                },
+            })
+
+            try {
+                expect(service.UUID).toBe(
+                    Service.CameraRTPStreamManagement.UUID
+                )
+                expect(probe).toHaveBeenCalledOnce()
+                expect(login).toHaveBeenCalledOnce()
+                expect(nvr).toBeDefined()
+                const controller = nvr!
+                Object.defineProperty(controller, 'ufp', {
+                    value: { mac: 'NVR' },
+                })
+                const construct = vi.fn((target: Accessory) => ({
+                    configure: () =>
+                        target.addService(
+                            Service.MotionSensor,
+                            'Protect motion'
+                        ),
+                    cleanup: () => undefined,
+                }))
+                controller.deviceDescriptors.camera = {
+                    projection: () => ({}),
+                    construct,
+                }
+                const selected = {
+                    id: 'camera-id',
+                    mac: 'AABBCCDDEEFF',
+                    modelKey: 'camera',
+                    isAdopted: true,
+                }
+                expect(
+                    controller.addHomeKitDevice({
+                        ...selected,
+                        id: 'other',
+                        mac: '001122334455',
+                    })
+                ).toBe(false)
+                expect(controller.addHomeKitDevice(selected)).toBe(true)
+                expect(construct).toHaveBeenCalledOnce()
+                expect(construct.mock.calls[0]?.[0].UUID).toBe(accessory.UUID)
+                expect(accessory.getService(Service.MotionSensor)).toBeDefined()
+            } finally {
+                const handler = close
+                if (handler)
+                    await new Promise<void>((done) => handler(false, done))
+            }
+            expect(nvr?.signal.aborted).toBe(true)
+        }
+    )
 })

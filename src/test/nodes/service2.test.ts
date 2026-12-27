@@ -1,8 +1,12 @@
 import {
     Accessory,
     Bridge,
+    CameraController,
     Characteristic,
+    H264Level,
+    H264Profile,
     Service,
+    SRTPCryptoSuites,
 } from '@homebridge/hap-nodejs'
 import { loggerSetup } from '@nrchkb/logger'
 import helper from 'node-red-node-test-helper'
@@ -18,6 +22,7 @@ import {
 } from 'vitest'
 import { migrateNode } from '../../lib/migration/NodeMigration'
 import { createAutomaticHomebridgeCameraFfmpegPluginEntry } from '../../plugins/embedded'
+import type { NRCHKBPluginAttachContext } from '../../plugins/registry'
 import {
     describeCommonSwitchServiceBehavior,
     drainMessages,
@@ -256,6 +261,78 @@ describe('Service2 Node', () => {
 
         expect(s1.service.UUID).toBe('00000110-0000-1000-8000-0026BB765291')
         expect(s1.config.serviceName).toBe('Camera')
+    })
+
+    it('replaces a network camera placeholder and rebinds its linked services and flow listeners', async () => {
+        const { serviceId, flow } = switchService2BridgeFlow()
+        const pluginId = 'test-package:delayed-camera'
+        let attachContext: NRCHKBPluginAttachContext | undefined
+        registerPlugin(
+            {
+                id: pluginId,
+                packageName: 'test-package',
+                pluginName: 'delayed-camera',
+                displayName: 'Delayed Camera',
+                author: 'NRCHKB',
+                version: '1.0.0',
+                description: 'Test plugin.',
+                attachment: 'inline',
+                capabilities: { camera: true },
+            },
+            {
+                attach: (context: NRCHKBPluginAttachContext) => {
+                    attachContext = context
+                    return context.accessory.addService(
+                        Service.CameraRTPStreamManagement,
+                        'Starting Camera'
+                    )
+                },
+            }
+        )
+        flow[0].serviceName = 'Camera'
+        flow[0].plugins = [{ id: pluginId, config: {} }]
+        await helper.load(
+            [nrchkb, homekitBridgeNode, homekitService2Node],
+            flow
+        )
+        const node = getServiceNode(serviceId)
+        await waitForService(node)
+        const placeholder = node.service
+        const motion = node.accessory.addService(Service.MotionSensor, 'Motion')
+        placeholder.addLinkedService(motion)
+        const oldEndpoints = placeholder.getCharacteristic(
+            Characteristic.SetupEndpoints
+        )
+
+        const controller = new CameraController({
+            delegate: {
+                handleSnapshotRequest: vi.fn(),
+                prepareStream: vi.fn(),
+                handleStreamRequest: vi.fn(),
+            },
+            streamingOptions: {
+                supportedCryptoSuites: [SRTPCryptoSuites.NONE],
+                video: {
+                    codec: {
+                        profiles: [H264Profile.BASELINE],
+                        levels: [H264Level.LEVEL3_1],
+                    },
+                    resolutions: [[320, 240, 15]],
+                },
+            },
+        })
+        expect(attachContext?.configureCameraController).toBeTypeOf('function')
+        attachContext?.configureCameraController?.(controller)
+
+        expect(node.service).toBe(controller.streamManagements[0].getService())
+        expect(node.accessory.services).not.toContain(placeholder)
+        expect(node.service.linkedServices).toContain(motion)
+        expect(oldEndpoints.listenerCount('set')).toBe(0)
+        expect(
+            node.service
+                .getCharacteristic(Characteristic.SetupEndpoints)
+                .listeners('set')
+        ).toContain(node.onCharacteristicSet)
     })
 
     it.each(['bridge', 'standalone'])(

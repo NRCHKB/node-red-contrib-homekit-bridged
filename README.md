@@ -10,7 +10,7 @@ This is a collection of nodes which can be used to imitate HomeKit devices insid
 
 ### Easy Install
 
-Requires Node-RED **5.0.0 or newer** and Node.js **22.20.0 or newer**.
+Requires Node-RED **5.0.0 or newer** and Node.js **22.20.0+ (22.x), 24.x, or 26.x**.
 Node.js **24** is recommended for new installations and Docker deployments.
 
 If you have Node-RED already installed, the recommended install method is to use the editor. To do this, select `Manage palette` from the Node-RED menu (top right).
@@ -26,16 +26,17 @@ You can also pull a [docker image](https://github.com/NRCHKB/node-red-contrib-ho
 including flows, credentials, `nrchkb`, and `homekit-persist`, before upgrading. Keep
 the backup with the previous runtime/package versions if you need to roll back.
 
-- **Runtime:** Node-RED 5.0.0+ and Node.js 22.20.0+ are required. Older Node-RED
-  releases and Node.js 18/20 are no longer supported. Check the runtime inside your
-  Docker container or Home Assistant add-on, not only on the host.
+- **Runtime:** Use Node-RED 5.0.0+ with Node.js 22.20.0 or later in the 22.x line,
+  Node.js 24.x, or Node.js 26.x. Check the runtime inside your Docker container
+  or Home Assistant add-on.
 - **Networking:** custom mDNS settings (`customMdnsConfig` and `mdns*` fields) are
   no longer applied. Configure the Bridge or Standalone Accessory's **Bind** and
   **Advertiser** settings instead. There is no automatic equivalent for every old
   multicast option; verify discovery on your network after upgrading.
 - **Cameras:** the old bundled camera implementation was replaced. `CameraControl`
   remains deprecated in legacy Service nodes; it is no longer supported in Service 2.
-  Use Service 2's `Camera` service with the embedded Homebridge Camera FFmpeg plugin.
+  Use Service 2's `Camera` service with the embedded Homebridge Camera FFmpeg 4.4.0
+  plugin for snapshots, live video and audio, and experimental recording.
   Migration carries the legacy FFmpeg executable into the plugin's **Video
   Processor** setting. Set it to a command name or executable path.
   Review the source, still-image source, audio and video settings, and snapshot
@@ -51,8 +52,13 @@ the backup with the previous runtime/package versions if you need to roll back.
   publishing, so late services retain their HomeKit identity. Send setup messages to
   every service configured to wait; a missing setup message or failed service setup
   can keep the whole host unpublished.
-- **Characteristic metadata:** HAP-NodeJS is now `@homebridge/hap-nodejs` 2.3.0.
-  Flows consuming characteristic type metadata should account for upstream changes,
+- **UniFi cameras:** The embedded UniFi Protect 8.5.3 plugin requires UniFi Protect
+  7 or later on the controller. In the plugin instance, select the camera to
+  attach to the Service 2 accessory.
+- **HomeKit upgrade:** HAP-NodeJS 2.4.0 refreshes each accessory's configuration
+  in the Home app on first start and retains pairings. Changes to a camera's
+  Record Audio, status light, and Manually Disabled settings require a Home
+  administrator. Flows consuming characteristic metadata should account for changes,
   including `Camera Operating Mode Indicator` and `Manually Disabled` using numeric
   `uint8` values rather than booleans. Review custom characteristic overrides.
 
@@ -72,7 +78,7 @@ npm run migrate:service2 -- flows.json flows-service2.json
 Review the result before importing/deploying it. Restart Node-RED after upgrading,
 refresh the editor, and verify pairing, Home app control, linked services, Adaptive
 Lighting, cameras and a full redeploy on your installation. See the
-[2.0 changelog](CHANGELOG.md#200---2026-11-14) for changes and contributor credits.
+[2.0 changelog](CHANGELOG.md#200---2026-12-27) for changes and contributor credits.
 
 ### Getting Started
 

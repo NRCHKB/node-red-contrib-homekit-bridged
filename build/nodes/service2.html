@@ -143,6 +143,14 @@
         gap: 8px;
     }
 
+    .nrchkb-plugin-picker-warning {
+        padding: 8px 10px;
+        border: 1px solid var(--red-ui-message-warning-border-color, #d7a100);
+        border-radius: 6px;
+        background: var(--red-ui-message-warning-background, var(--red-ui-tertiary-background, #fff7d6));
+        color: var(--red-ui-message-warning-color, var(--red-ui-primary-text-color, #333));
+    }
+
     .nrchkb-plugin-picker-item {
         display: block;
         width: 100%;
@@ -1032,6 +1040,9 @@ To discover valid characteristic names for the selected service, send a test pay
 
                 // If we don't have an existing entry, merge service node's camera config into default config
                 if (!existing && defaultConfig && defaultConfig.camera && defaultConfig.camera.videoConfig) {
+                    if (node.cameraConfigVideoProcessor) {
+                        defaultConfig.videoProcessor = node.cameraConfigVideoProcessor
+                    }
                     if (node.cameraConfigSource) {
                         defaultConfig.camera.videoConfig.source = node.cameraConfigSource
                     }
@@ -1606,6 +1617,10 @@ To discover valid characteristic names for the selected service, send a test pay
 
             const openAddPluginDialog = function () {
                 const dialog = $('<div/>', {class: 'nrchkb-plugin-picker'})
+
+                $('<div/>', {class: 'nrchkb-plugin-picker-warning'})
+                    .text(nrchkbText('plugins.experimentalWarning', 'The NRCHKB plugin system is experimental and may change in future releases.', 'service2'))
+                    .appendTo(dialog)
 
                 availablePlugins.forEach(function (plugin) {
                     const compatible = isPluginCompatibleWithSelectedService(plugin)

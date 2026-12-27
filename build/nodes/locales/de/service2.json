@@ -109,6 +109,7 @@
             "chooseDependencyFirst": "Zuerst eine Abhangigkeit auswahlen",
             "editPluginSettings": "Plugin-Einstellungen bearbeiten",
             "editPluginSettingsFor": "Plugin-Einstellungen bearbeiten fur",
+            "experimentalWarning": "Das Pluginsystem von NRCHKB ist experimentell und kann sich in zukünftigen Versionen ändern.",
             "features": "Funktionen:",
             "maxConfigNodes": "Dieser Dienst hat bereits die maximale Anzahl an Plugin-Konfigurations-Nodes.",
             "metadataLoadFailed": "NRCHKB-Plugin-Metadaten konnten nicht geladen werden.",

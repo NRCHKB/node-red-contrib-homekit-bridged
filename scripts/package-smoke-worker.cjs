@@ -4,7 +4,7 @@ const { createRequire } = require('node:module')
 const helper = require('node-red-node-test-helper')
 const packageRoot = process.argv[2]
 const fromPackage = createRequire(path.join(packageRoot, 'package.json'))
-const { Accessory, Bridge, Characteristic } = fromPackage(
+const { Accessory, Bridge, Characteristic, Service, uuid } = fromPackage(
     '@homebridge/hap-nodejs'
 )
 // This fixture is generated beside the worker in the temporary installation.
@@ -39,6 +39,22 @@ const drain = () => new Promise((resolve) => setImmediate(resolve))
         for (const entry of Object.values(manifest['node-red'].plugins)) {
             assert.equal(typeof fromPackage('./' + entry), 'function', entry)
         }
+        const { homebridgeCameraFfmpegPluginFactory } = fromPackage(
+            './build/plugins/embedded/homebridge-camera-ffmpeg'
+        )
+        const cameraName = 'Packaged camera'
+        const camera = new Accessory(cameraName, uuid.generate(cameraName))
+        const stream = await homebridgeCameraFfmpegPluginFactory.attach({
+            accessory: camera,
+            config: { camera: { videoConfig: { source: '-i fixture' } } },
+            serviceInformation: {
+                name: cameraName,
+                serviceName: 'Camera',
+                UUID: camera.UUID,
+                config: {},
+            },
+        })
+        assert.equal(stream.UUID, Service.CameraRTPStreamManagement.UUID)
         const { flow, serviceId } = switchServiceBridgeFlow()
         await helper.load(modules, flow)
         const node =

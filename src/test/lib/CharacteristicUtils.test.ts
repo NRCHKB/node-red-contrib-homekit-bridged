@@ -143,29 +143,29 @@ describe.each([
             const connection = Object.assign(new EventEmitter(), {
                 localAddress: '127.0.0.1',
                 getLocalAddress: () => '127.0.0.1',
+                isAlive: () => true,
             }) as unknown as HAPConnection
 
-            const completeWrite = vi.fn()
-            // Use a spy in place of HAP's one-shot callback so a duplicate
-            // completion fails this assertion without throwing out of the test.
-            endpoints.emit(
-                'set',
-                request.toString('base64'),
-                completeWrite,
-                undefined,
-                connection
-            )
-            const completedBeforeSetup = completeWrite.mock.calls.length
-            await Promise.resolve()
-            expect(completeWrite.mock.calls).toEqual([[]])
-            expect(completedBeforeSetup).toBe(0)
-
-            const completeRead = vi.fn()
-            endpoints.emit('get', completeRead, undefined, connection)
-            expect(completeRead).toHaveBeenCalledTimes(1)
-            const response = decode(
-                Buffer.from(completeRead.mock.calls[0][1], 'base64')
-            )
+            const change = vi.fn()
+            endpoints.on('change', change)
+            const previousValue = endpoints.value
+            await expect(
+                endpoints.handleSetRequest(
+                    request.toString('base64'),
+                    connection
+                )
+            ).resolves.toBeUndefined()
+            expect(endpoints.value).toBe(previousValue)
+            expect(Characteristic.serialize(endpoints).value).toBeNull()
+            expect(change).not.toHaveBeenCalled()
+            const unrelatedConnection =
+                new EventEmitter() as unknown as HAPConnection
+            const reply = await endpoints.handleGetRequest(connection)
+            expect(typeof reply).toBe('string')
+            expect(
+                await endpoints.handleGetRequest(unrelatedConnection)
+            ).not.toBe(reply)
+            const response = decode(Buffer.from(reply as string, 'base64'))
             expect(response[2]).toEqual(Buffer.from([0])) // SUCCESS
             expect(response[3]).toBeDefined() // accessory address
 

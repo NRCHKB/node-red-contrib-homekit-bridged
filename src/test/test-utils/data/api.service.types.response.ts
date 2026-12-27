@@ -11,10 +11,12 @@ export const serviceTypesResponse = {
                 UUID: '00000262-0000-1000-8000-0026BB765291',
                 eventOnlyCharacteristic: false,
                 constructorName: 'AccessCodeControlPoint',
-                value: '',
+                value: null,
                 props: {
                     format: 'tlv8',
                     perms: ['pr', 'pw', 'wr'],
+                    transient: true,
+                    sensitive: true,
                 },
             },
             {
@@ -375,6 +377,17 @@ export const serviceTypesResponse = {
                 },
             },
             {
+                displayName: 'Session Transport Endpoint List',
+                UUID: '00000279-0000-1000-8000-0026BB765291',
+                eventOnlyCharacteristic: false,
+                constructorName: 'SessionTransportEndpointList',
+                value: '',
+                props: {
+                    format: 'tlv8',
+                    perms: ['pw'],
+                },
+            },
+            {
                 displayName: 'Sleep Interval',
                 UUID: '0000023A-0000-1000-8000-0026BB765291',
                 eventOnlyCharacteristic: false,
@@ -396,6 +409,20 @@ export const serviceTypesResponse = {
                 props: {
                     format: 'tlv8',
                     perms: ['pr'],
+                },
+            },
+            {
+                displayName: 'Third Party Ecosystem Enabled',
+                UUID: '00000276-0000-1000-8000-0026BB765291',
+                eventOnlyCharacteristic: false,
+                constructorName: 'ThirdPartyEcosystemEnabled',
+                value: 0,
+                props: {
+                    format: 'uint8',
+                    perms: ['ev', 'pr'],
+                    minValue: 0,
+                    minStep: 1,
+                    maxValue: 1,
                 },
             },
         ],
@@ -890,6 +917,7 @@ export const serviceTypesResponse = {
                     minValue: 0,
                     maxValue: 1,
                     validValues: [0, 1],
+                    adminOnlyAccess: [1],
                 },
             },
             {
@@ -904,6 +932,8 @@ export const serviceTypesResponse = {
                     minValue: 0,
                     maxValue: 1,
                     validValues: [0, 1],
+                    minStep: 1,
+                    adminOnlyAccess: [1],
                 },
             },
         ],
@@ -917,6 +947,11 @@ export const serviceTypesResponse = {
                 props: {
                     format: 'uint8',
                     perms: ['ev', 'pr', 'pw', 'tw'],
+                    minValue: 0,
+                    maxValue: 1,
+                    minStep: 1,
+                    validValues: [0, 1],
+                    adminOnlyAccess: [1],
                 },
             },
             {
@@ -927,7 +962,12 @@ export const serviceTypesResponse = {
                 value: 0,
                 props: {
                     format: 'uint8',
-                    perms: ['ev', 'pr'],
+                    perms: ['ev', 'pr', 'pw', 'tw'],
+                    minValue: 0,
+                    maxValue: 1,
+                    minStep: 1,
+                    validValues: [0, 1],
+                    adminOnlyAccess: [1],
                 },
             },
             {
@@ -951,6 +991,7 @@ export const serviceTypesResponse = {
                     format: 'uint8',
                     perms: ['ev', 'pr', 'pw'],
                     validValues: [0, 1],
+                    adminOnlyAccess: [1],
                 },
             },
             {
@@ -963,6 +1004,9 @@ export const serviceTypesResponse = {
                     format: 'uint8',
                     perms: ['ev', 'pr'],
                     validValues: [0, 1],
+                    minValue: 0,
+                    maxValue: 1,
+                    minStep: 1,
                 },
             },
             {
@@ -1015,6 +1059,7 @@ export const serviceTypesResponse = {
                     format: 'uint8',
                     perms: ['ev', 'pr', 'pw', 'tw'],
                     validValues: [0, 1],
+                    adminOnlyAccess: [1],
                 },
             },
             {
@@ -1086,10 +1131,12 @@ export const serviceTypesResponse = {
                 UUID: '00000118-0000-1000-8000-0026BB765291',
                 eventOnlyCharacteristic: false,
                 constructorName: 'SetupEndpoints',
-                value: '',
+                value: null,
                 props: {
                     format: 'tlv8',
                     perms: ['pr', 'pw'],
+                    transient: true,
+                    sensitive: true,
                 },
             },
             {
@@ -1551,10 +1598,11 @@ export const serviceTypesResponse = {
                 UUID: '00000131-0000-1000-8000-0026BB765291',
                 eventOnlyCharacteristic: false,
                 constructorName: 'SetupDataStreamTransport',
-                value: '',
+                value: null,
                 props: {
                     format: 'tlv8',
                     perms: ['pr', 'pw', 'wr'],
+                    transient: true,
                 },
             },
             {
@@ -3560,6 +3608,29 @@ export const serviceTypesResponse = {
                     validValues: [0, 1],
                 },
             },
+            {
+                displayName: 'Contributing Sensors',
+                UUID: '00008086-0000-1000-8000-0026BB765291',
+                eventOnlyCharacteristic: false,
+                constructorName: 'ContributingSensors',
+                value: '',
+                props: {
+                    format: 'tlv8',
+                    perms: ['ev', 'pr'],
+                },
+            },
+            {
+                displayName: 'Motion Enabled',
+                UUID: '00008087-0000-1000-8000-0026BB765291',
+                eventOnlyCharacteristic: false,
+                constructorName: 'MotionEnabled',
+                value: false,
+                props: {
+                    format: 'bool',
+                    perms: ['ev', 'pr', 'pw', 'tw'],
+                    adminOnlyAccess: [1],
+                },
+            },
         ],
     },
     NFCAccess: {
@@ -3585,10 +3656,12 @@ export const serviceTypesResponse = {
                 UUID: '00000264-0000-1000-8000-0026BB765291',
                 eventOnlyCharacteristic: false,
                 constructorName: 'NFCAccessControlPoint',
-                value: '',
+                value: null,
                 props: {
                     format: 'tlv8',
                     perms: ['pr', 'pw', 'wr'],
+                    transient: true,
+                    sensitive: true,
                 },
             },
             {
@@ -4139,7 +4212,12 @@ export const serviceTypesResponse = {
                 value: 0,
                 props: {
                     format: 'uint8',
-                    perms: ['ev', 'pr'],
+                    perms: ['ev', 'pr', 'pw', 'tw'],
+                    minValue: 0,
+                    maxValue: 1,
+                    minStep: 1,
+                    validValues: [0, 1],
+                    adminOnlyAccess: [1],
                 },
             },
         ],
@@ -4656,10 +4734,11 @@ export const serviceTypesResponse = {
                 UUID: '00000250-0000-1000-8000-0026BB765291',
                 eventOnlyCharacteristic: false,
                 constructorName: 'CryptoHash',
-                value: '',
+                value: null,
                 props: {
                     format: 'tlv8',
                     perms: ['pw', 'wr'],
+                    transient: true,
                 },
             },
             {
@@ -5525,10 +5604,11 @@ export const serviceTypesResponse = {
                 UUID: '00000201-0000-1000-8000-0026BB765291',
                 eventOnlyCharacteristic: false,
                 constructorName: 'SetupTransferTransport',
-                value: '',
+                value: null,
                 props: {
                     format: 'tlv8',
                     perms: ['pw', 'wr'],
+                    transient: true,
                 },
             },
         ],
@@ -5778,10 +5858,11 @@ export const serviceTypesResponse = {
                 UUID: '0000021F-0000-1000-8000-0026BB765291',
                 eventOnlyCharacteristic: false,
                 constructorName: 'NetworkAccessViolationControl',
-                value: '',
+                value: null,
                 props: {
                     format: 'tlv8',
                     perms: ['ev', 'pr', 'pw', 'tw', 'wr'],
+                    transient: true,
                 },
             },
             {
@@ -5789,10 +5870,12 @@ export const serviceTypesResponse = {
                 UUID: '0000020C-0000-1000-8000-0026BB765291',
                 eventOnlyCharacteristic: false,
                 constructorName: 'NetworkClientProfileControl',
-                value: '',
+                value: null,
                 props: {
                     format: 'tlv8',
                     perms: ['ev', 'pr', 'pw', 'tw', 'wr'],
+                    transient: true,
+                    sensitive: true,
                 },
             },
             {
@@ -5800,10 +5883,11 @@ export const serviceTypesResponse = {
                 UUID: '0000020D-0000-1000-8000-0026BB765291',
                 eventOnlyCharacteristic: false,
                 constructorName: 'NetworkClientStatusControl',
-                value: '',
+                value: null,
                 props: {
                     format: 'tlv8',
                     perms: ['pr', 'pw', 'wr'],
+                    transient: true,
                 },
             },
             {

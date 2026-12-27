@@ -98,7 +98,10 @@ export type NRCHKBPluginAttachContext<TConfig = unknown> = {
     config: TConfig
     configureCameraController?: (controller: CameraController) => void
     node?: {
-        on: (event: 'close', handler: (removed: boolean) => void) => void
+        on: (
+            event: 'close',
+            handler: (removed: boolean, done: () => void) => void
+        ) => void
     }
     RED?: {
         nodes: {

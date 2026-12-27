@@ -204,11 +204,11 @@ module.exports = (RED: NodeAPI, hostType: HostType) => {
                 })
                 this.adaptiveLightingControllers.clear()
 
-                if (!removed && this.published) {
-                    // ControllerStorage.load() consumes entries of the cached storage
-                    // object, so save once to let the replacing host restore from it.
+                if (!removed && this.host.controllerStorage.loaded) {
+                    // Settle pending controller data before the replacement host
+                    // can load it. HAP saves these records asynchronously.
                     try {
-                        this.host.controllerStorage.save()
+                        await this.host.controllerStorage.save()
                     } catch (error) {
                         log.error(
                             `Failed to save controller storage due to ${error}`

@@ -1,4 +1,7 @@
-import { Service as HAPService } from '@homebridge/hap-nodejs'
+import {
+    type CameraController,
+    Service as HAPService,
+} from '@homebridge/hap-nodejs'
 import { logger } from '@nrchkb/logger'
 import type UniFiControllerConfigType from '../../../lib/types/UniFiControllerConfigType'
 import type { UniFiControllerCredentials } from '../../../lib/types/UniFiControllerConfigType'
@@ -41,7 +44,7 @@ export type HomebridgeUniFiProtectPluginConfig = {
 }
 
 type HomebridgeApiShim = {
-    hap: typeof import('@homebridge/hap-nodejs')
+    hap: Omit<typeof import('@homebridge/hap-nodejs'), 'onCameraProblem'>
     platformAccessory: new (displayName: string, uuid: string) => unknown
     on: (event: string, handler: () => void) => void
     registerPlatformAccessories: (
@@ -76,19 +79,9 @@ type ProtectPlatformModule = {
         accessories: unknown[]
         controllers: Array<{
             addHomeKitDevice: (device: ProtectDevice) => boolean
-            addProtectDevice: (
-                accessory: unknown,
-                device: ProtectDevice
-            ) => unknown
-            configuredDevices: Map<string, { cleanup?: () => void }>
-            disconnect: () => void
-            events?: { emit: (event: string, payload: unknown) => void }
-            ufp?: { mac?: string }
-            ufpApi?: { logout?: () => void }
+            shutdown: () => Promise<void>
         }>
-        codecSupport?: { probe: () => Promise<boolean> }
-        launchControllers?: () => Promise<void>
-        log?: { error: (message: string, ...parameters: unknown[]) => void }
+        launchControllers: () => Promise<void>
     }
 }
 
@@ -256,149 +249,127 @@ const buildFeatureOptions = (
 }
 
 const createHomebridgeApiShim = async (
-    context: NRCHKBPluginAttachContext<HomebridgeUniFiProtectPluginConfig>
+    accessoryUuid: string
 ): Promise<{
     api: HomebridgeApiShim
-    emit: (event: string) => void
+    launch: () => void
+    setCameraMac: (mac: string) => void
 }> => {
-    const hap = await import('@homebridge/hap-nodejs')
-    const handlers = new Map<string, Array<() => void>>()
-    const PlatformAccessoryShim = class extends (hap.Accessory as new (
-        displayName: string,
-        uuid: string
-    ) => { context?: Record<string, unknown> }) {
+    // Service 2 is bound to the legacy RTP controller's stream service.
+    const { onCameraProblem: _onCameraProblem, ...hap } = await import(
+        '@homebridge/hap-nodejs'
+    )
+    const launchHandlers: Array<() => void> = []
+    let cameraMac: string | undefined
+    const PlatformAccessoryShim = class extends hap.Accessory {
+        context: Record<string, unknown> = {}
+
         constructor(displayName: string, uuid: string) {
             super(displayName, uuid)
-            this.context ??= {}
             ensureHomebridgePlatformAccessoryShape(this, true)
         }
     }
 
-    const api = {
-        hap,
-        platformAccessory: PlatformAccessoryShim as never,
-        on: (event: string, handler: () => void) => {
-            const eventHandlers = handlers.get(event) ?? []
-            eventHandlers.push(handler)
-            handlers.set(event, eventHandlers)
-        },
-        registerPlatformAccessories: (
-            _pluginName: string,
-            _platformName: string,
-            accessories: unknown[]
-        ) => {
-            accessories.forEach((accessory) => {
-                ensureHomebridgePlatformAccessoryShape(accessory, true)
-                if (!context.accessory.services.includes(accessory as never)) {
-                    // Scoped service plugins attach to the existing NRCHKB
-                    // accessory. Additional HBUP-created accessories are kept
-                    // in HBUP memory but are not published by NRCHKB v1.
-                }
-            })
-        },
-        unregisterPlatformAccessories: () => undefined,
-        updatePlatformAccessories: () => undefined,
-        publishExternalAccessories: (
-            _pluginName: string,
-            accessories: unknown[]
-        ) => {
-            accessories.forEach((accessory) => {
-                ensureHomebridgePlatformAccessoryShape(accessory, false)
-            })
-        },
-    } satisfies HomebridgeApiShim
-
     return {
-        api,
-        emit: (event: string) => {
-            ;(handlers.get(event) ?? []).forEach((handler) => handler())
+        api: {
+            hap: {
+                ...hap,
+                uuid: {
+                    ...hap.uuid,
+                    generate: (value) =>
+                        value === cameraMac
+                            ? accessoryUuid
+                            : hap.uuid.generate(value),
+                },
+            },
+            platformAccessory: PlatformAccessoryShim,
+            on: (event, handler) => {
+                if (event === 'didFinishLaunching') launchHandlers.push(handler)
+                // NRCHKB awaits controller shutdown directly on close.
+            },
+            registerPlatformAccessories: (
+                _pluginName,
+                _platformName,
+                accessories
+            ) => {
+                for (const accessory of accessories) {
+                    ensureHomebridgePlatformAccessoryShape(accessory, true)
+                }
+            },
+            unregisterPlatformAccessories: () => undefined,
+            updatePlatformAccessories: () => undefined,
+            publishExternalAccessories: (_pluginName, accessories) => {
+                for (const accessory of accessories) {
+                    ensureHomebridgePlatformAccessoryShape(accessory, false)
+                }
+            },
+        },
+        launch: () => {
+            for (const handler of launchHandlers.splice(0)) handler()
+        },
+        setCameraMac: (mac) => {
+            cameraMac = mac
         },
     }
 }
 
 const configureSelectedCameraOnly = (
     context: NRCHKBPluginAttachContext<HomebridgeUniFiProtectPluginConfig>,
-    platform: InstanceType<ProtectPlatformModule['ProtectPlatform']>
+    platform: InstanceType<ProtectPlatformModule['ProtectPlatform']>,
+    selectedCamera: string,
+    setCameraMac: (mac: string) => void,
+    isClosing: () => boolean
 ): void => {
-    const selectedCamera = getSelectedCamera(context).toLowerCase()
     const accessory = context.accessory as AccessoryWithContext
-
     accessory.context ??= {}
     ensureHomebridgePlatformAccessoryShape(accessory, true)
-    platform.accessories = [accessory]
 
-    platform.controllers.forEach((controller) => {
-        controller.addHomeKitDevice = (device: ProtectDevice): boolean => {
-            const deviceMac = device.mac?.toLowerCase()
-            const deviceId = device.id?.toLowerCase()
-
+    // Forward controller setup to Service 2 while keeping HAP state on the
+    // real accessory. Auxiliary accessories stay within the Protect platform.
+    const configureController = (controller: CameraController) => {
+        if (context.configureCameraController) {
+            context.configureCameraController(controller)
+        } else {
+            accessory.configureController(controller)
+        }
+    }
+    const protectAccessory = new Proxy(accessory, {
+        get(target, property) {
+            if (property === 'configureController') return configureController
+            // Service 2 releases its own controller, or retains it on the
+            // unpublished host so a restart can restore the camera state.
             if (
-                !selectedCamera ||
-                (selectedCamera !== deviceMac && selectedCamera !== deviceId)
+                property === 'removeController' &&
+                isClosing() &&
+                context.configureCameraController
+            ) {
+                return () => undefined
+            }
+            const value: unknown = Reflect.get(target, property, target)
+            return typeof value === 'function' && property !== 'constructor'
+                ? value.bind(target)
+                : value
+        },
+    })
+    platform.accessories = [protectAccessory]
+
+    for (const controller of platform.controllers) {
+        const addHomeKitDevice = controller.addHomeKitDevice.bind(controller)
+        controller.addHomeKitDevice = (device: ProtectDevice): boolean => {
+            if (
+                device.modelKey !== 'camera' ||
+                !device.mac ||
+                (selectedCamera !== device.mac.toLowerCase() &&
+                    selectedCamera !== device.id?.toLowerCase())
             ) {
                 return false
             }
 
-            accessory.context ??= {}
-            accessory.context.mac = device.mac
-            if (controller.ufp?.mac) {
-                accessory.context.nvr = controller.ufp.mac
+            setCameraMac(device.mac)
+            if (!platform.accessories.includes(protectAccessory)) {
+                platform.accessories.push(protectAccessory)
             }
-
-            const accessoryUuid = accessory.UUID
-            if (!controller.configuredDevices.has(accessoryUuid)) {
-                controller.addProtectDevice(accessory, device)
-                return true
-            }
-
-            controller.events?.emit('updateEvent', {
-                header: {
-                    action: 'update',
-                    hbupBootstrap: true,
-                    id: device.id,
-                    modelKey: device.modelKey,
-                },
-                payload: device,
-            })
-            return true
-        }
-    })
-}
-
-const guardPlatformLaunch = (
-    platform: InstanceType<ProtectPlatformModule['ProtectPlatform']>
-): void => {
-    platform.launchControllers = async () => {
-        try {
-            if (
-                platform.codecSupport &&
-                !(await platform.codecSupport.probe())
-            ) {
-                platform.log?.error(
-                    'Homebridge UniFi Protect requires a working FFmpeg executable.'
-                )
-                return
-            }
-
-            await Promise.all(
-                platform.controllers.map(async (controller) => {
-                    try {
-                        const login = (
-                            controller as unknown as {
-                                login?: () => Promise<void>
-                            }
-                        ).login
-                        await login?.call(controller)
-                    } catch (error) {
-                        platform.log?.error(
-                            'Unable to start UniFi Protect controller: %s',
-                            error
-                        )
-                    }
-                })
-            )
-        } catch (error) {
-            platform.log?.error('Unable to launch UniFi Protect: %s', error)
+            return addHomeKitDevice(device)
         }
     }
 }
@@ -408,34 +379,19 @@ export const createHomebridgeUniFiProtectCleanup = (
         InstanceType<ProtectPlatformModule['ProtectPlatform']>,
         'controllers'
     >,
-    emit: (event: string) => void
-): (() => void) => {
-    let closed = false
-
-    return () => {
-        if (closed) {
-            return
-        }
-
-        closed = true
-        emit('shutdown')
-
-        platform.controllers.forEach((controller) => {
-            controller.configuredDevices.forEach((device) => {
+    log: Pick<ReturnType<typeof createHomebridgeLogger>, 'error'>
+): (() => Promise<void>) => {
+    let pending: Promise<void> | undefined
+    return () =>
+        (pending ??= Promise.all(
+            platform.controllers.map(async (controller) => {
                 try {
-                    device.cleanup?.()
-                } catch (_) {}
+                    await controller.shutdown()
+                } catch (error) {
+                    log.error(`Unable to shut down UniFi Protect: ${error}`)
+                }
             })
-
-            try {
-                controller.disconnect()
-            } catch (_) {}
-
-            try {
-                controller.ufpApi?.logout?.()
-            } catch (_) {}
-        })
-    }
+        ).then(() => undefined))
 }
 
 export const homebridgeUniFiProtectPluginMetadata: NRCHKBPluginMetadata = {
@@ -624,12 +580,14 @@ export const homebridgeUniFiProtectPluginMetadata: NRCHKBPluginMetadata = {
 export const attachHomebridgeUniFiProtectPlugin = async (
     context: NRCHKBPluginAttachContext<HomebridgeUniFiProtectPluginConfig>
 ) => {
-    getSelectedCamera(context)
+    const selectedCamera = getSelectedCamera(context).toLowerCase()
     const controller = getControllerNode(context)
     const module = (await importEsm(
         'homebridge-unifi-protect/dist/platform.js'
     )) as ProtectPlatformModule
-    const { api, emit } = await createHomebridgeApiShim(context)
+    const { api, launch, setCameraMac } = await createHomebridgeApiShim(
+        context.accessory.UUID
+    )
 
     const hbupConfig = {
         controllers: [
@@ -646,28 +604,39 @@ export const attachHomebridgeUniFiProtectPlugin = async (
         videoProcessor: context.config.videoProcessor || undefined,
     }
 
-    const platform = new module.ProtectPlatform(
-        createHomebridgeLogger(),
-        hbupConfig,
-        api
+    const log = createHomebridgeLogger()
+    const platform = new module.ProtectPlatform(log, hbupConfig, api)
+
+    let closing = false
+    configureSelectedCameraOnly(
+        context,
+        platform,
+        selectedCamera,
+        setCameraMac,
+        () => closing
     )
+    const cleanup = createHomebridgeUniFiProtectCleanup(platform, log)
+    const launchControllers = platform.launchControllers.bind(platform)
+    platform.launchControllers = async () => {
+        try {
+            await launchControllers()
+        } catch (error) {
+            log.error(`Unable to launch UniFi Protect: ${error}`)
+        }
+    }
 
-    configureSelectedCameraOnly(context, platform)
-    guardPlatformLaunch(platform)
-    emit('didFinishLaunching')
-
-    context.node?.on(
-        'close',
-        createHomebridgeUniFiProtectCleanup(platform, emit)
-    )
-
-    return (
+    const service =
         context.accessory.getService(HAPService.CameraRTPStreamManagement) ??
         context.accessory.addService(
             HAPService.CameraRTPStreamManagement,
             context.serviceInformation.name
         )
-    )
+    context.node?.on('close', (_removed, done) => {
+        closing = true
+        void cleanup().finally(done)
+    })
+    launch()
+    return service
 }
 
 export const homebridgeUniFiProtectPluginFactory: NRCHKBPluginFactory<HomebridgeUniFiProtectPluginConfig> =

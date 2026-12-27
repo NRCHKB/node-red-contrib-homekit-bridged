@@ -33,7 +33,7 @@ describe('Homebridge Camera FFmpeg embedded plugin', () => {
             upstream: expect.objectContaining({
                 packageName: '@homebridge-plugins/homebridge-camera-ffmpeg',
                 projectName: 'Homebridge Camera FFmpeg',
-                license: 'ISC',
+                license: 'Apache-2.0',
             }),
             editor: expect.objectContaining({
                 defaultConfig: expect.objectContaining({
@@ -134,8 +134,14 @@ describe('Homebridge Camera FFmpeg embedded plugin', () => {
             'Front Camera',
             uuid.generate('ffmpeg-plugin-test')
         )
+        let close: (() => void) | undefined
         const service = await homebridgeCameraFfmpegPluginFactory.attach({
             accessory,
+            node: {
+                on: (_event, handler) => {
+                    close = () => handler(false, () => undefined)
+                },
+            },
             config: mapLegacyCameraConfigToPluginConfig({
                 cameraConfigVideoProcessor: executable,
                 cameraConfigVideoFilter: '',
@@ -149,14 +155,18 @@ describe('Homebridge Camera FFmpeg embedded plugin', () => {
         })
 
         expect(accessory.services).toContain(service)
-        const { delegate } = accessory['controllers'].camera
-            .controller as unknown as {
-            delegate: {
-                videoProcessor: string
-                determineResolution: (
-                    request: { width: number; height: number },
-                    isSnapshot: boolean
-                ) => { videoFilter: string }
+        const {
+            legacy: { delegate },
+        } = accessory['controllers'].camera.controller as unknown as {
+            legacy: {
+                delegate: {
+                    videoProcessor: string
+                    ongoingSessions: Map<string, object>
+                    determineResolution: (
+                        request: { width: number; height: number },
+                        isSnapshot: boolean
+                    ) => { videoFilter: string }
+                }
             }
         }
         expect(delegate.videoProcessor).toBe(executable)
@@ -164,5 +174,8 @@ describe('Homebridge Camera FFmpeg embedded plugin', () => {
             delegate.determineResolution({ width: 640, height: 480 }, false)
                 .videoFilter
         ).toMatch(/^scale=/)
+        delegate.ongoingSessions.set('test', {})
+        close?.()
+        expect(delegate.ongoingSessions.size).toBe(0)
     })
 })
