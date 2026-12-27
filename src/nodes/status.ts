@@ -1,10 +1,11 @@
+import { Service } from '@homebridge/hap-nodejs'
 import { logger } from '@nrchkb/logger'
-import { Service } from 'hap-nodejs'
-import { NodeAPI } from 'node-red'
+import type { NodeAPI } from 'node-red'
 
-import HAPServiceNodeType from '../lib/types/HAPServiceNodeType'
-import HAPStatusConfigType from '../lib/types/HAPStatusConfigType'
-import HAPStatusNodeType from '../lib/types/HAPStatusNodeType'
+import type HAPServiceNodeType from '../lib/types/HAPServiceNodeType'
+import type HAPStatusConfigType from '../lib/types/HAPStatusConfigType'
+import type HAPStatusNodeType from '../lib/types/HAPStatusNodeType'
+import { scopedLogger } from '../lib/utils/LogUtils'
 import { NodeStatusUtils } from '../lib/utils/NodeStatusUtils'
 
 const log = logger('NRCHKB', 'HAPStatusNode')
@@ -14,38 +15,58 @@ module.exports = (RED: NodeAPI) => {
     RED.nodes.registerType(
         'homekit-status',
         function (this: HAPStatusNodeType, config: HAPStatusConfigType) {
-            const self = this
-            self.config = config
-            RED.nodes.createNode(self, config)
+            this.config = config
+            RED.nodes.createNode(this, config)
+            const nodeLog = scopedLogger(
+                'NRCHKB',
+                'HAPStatusNode',
+                this.name,
+                this
+            )
 
-            self.nodeStatusUtils = new NodeStatusUtils(self)
+            this.nodeStatusUtils = new NodeStatusUtils(this)
+            let closing = false
 
             try {
-                self.serviceNode = RED.nodes.getNode(
-                    self.config.serviceNodeId
+                this.serviceNode = RED.nodes.getNode(
+                    this.config.serviceNodeId
                 ) as HAPServiceNodeType
             } catch (error: any) {
-                log.error(error)
+                nodeLog.error(error)
             }
 
-            self.on('input', (_: Record<string, any>) => {
-                if (self.serviceNode) {
-                    self.nodeStatusUtils.setStatus(
-                        {
-                            fill: 'green',
-                            shape: 'dot',
-                            text: 'Done',
-                        },
-                        3000
-                    )
-                    const serializedService = Service.serialize(
-                        self.serviceNode.service
-                    )
-                    self.send({
-                        payload: serializedService,
-                    })
+            this.on('input', async (_: Record<string, any>) => {
+                if (this.serviceNode) {
+                    try {
+                        const child = this.serviceNode.hostNode?.childProcess
+                        const serializedService = child
+                            ? await child.rpc('status', {
+                                  id: this.serviceNode.id,
+                              })
+                            : Service.serialize(this.serviceNode.service)
+                        if (closing) return
+                        this.nodeStatusUtils.setStatus(
+                            {
+                                fill: 'green',
+                                shape: 'dot',
+                                text: 'Done',
+                            },
+                            3000
+                        )
+                        this.send({
+                            payload: serializedService,
+                        })
+                    } catch (error) {
+                        if (closing) return
+                        nodeLog.error(`Cannot read service status: ${error}`)
+                        this.nodeStatusUtils.setStatus({
+                            fill: 'red',
+                            shape: 'ring',
+                            text: 'Service unavailable',
+                        })
+                    }
                 } else {
-                    self.nodeStatusUtils.setStatus({
+                    this.nodeStatusUtils.setStatus({
                         fill: 'red',
                         shape: 'dot',
                         text: 'Check your config',
@@ -53,8 +74,10 @@ module.exports = (RED: NodeAPI) => {
                 }
             })
 
-            self.on('close', (_: boolean, done: () => void) => {
-                self.serviceNode = undefined
+            this.on('close', (_: boolean, done: () => void) => {
+                closing = true
+                this.nodeStatusUtils.cleanup()
+                this.serviceNode = undefined
                 done()
             })
         }

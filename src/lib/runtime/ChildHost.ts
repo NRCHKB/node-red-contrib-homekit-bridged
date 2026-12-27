@@ -1,0 +1,638 @@
+import { type ChildProcess, type ForkOptions, fork } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { serialize } from 'node:v8'
+import { Accessory, Service } from '@homebridge/hap-nodejs'
+import type { NodeAPI } from 'node-red'
+import type HAPHostNodeType from '../types/HAPHostNodeType'
+import type HAPServiceNodeType from '../types/HAPServiceNodeType'
+import { resolveLogLevel } from '../utils/LogUtils'
+import { refreshHostPersistence } from './Persistence'
+import {
+    type Bootstrap,
+    customDefinitions,
+    type Definition,
+    type Envelope,
+    type ServiceState,
+} from './protocol'
+
+const MAX_BYTES = 1024 * 1024
+const MAX_MESSAGES = 1000
+const serviceTypes = new Set(['homekit-service', 'homekit-service2'])
+const dependencyTypes = new Set([
+    'homekit-plugin-instance',
+    'homekit-unifi-controller',
+])
+
+export class ChildHost {
+    private child?: ChildProcess
+    private readonly exitedChildren = new WeakSet<ChildProcess>()
+    private readonly services = new Map<
+        string,
+        { node: HAPServiceNodeType; definition: Definition }
+    >()
+    private readonly states = new Map<string, ServiceState>()
+    private readonly pending = new Map<
+        number,
+        {
+            resolve: (value: any) => void
+            reject: (error: Error) => void
+            timer: NodeJS.Timeout
+        }
+    >()
+    private queue: Envelope[] = []
+    private queueBytes = 0
+    private sendingBytes = 0
+    private sequence = 0
+    private stopped = false
+    private booted = false
+    private bootServices = new Set<string>()
+    private readonly bootNodes = new Map<string, HAPServiceNodeType>()
+    private readonly removedDuringBoot = new Map<string, boolean>()
+    private failures = 0
+    private restartTimer?: NodeJS.Timeout
+    private startTimer?: NodeJS.Immediate
+    private startupTimer?: NodeJS.Timeout
+    port?: number
+    get pid() {
+        return this.child?.pid
+    }
+
+    constructor(
+        readonly hostNode: HAPHostNodeType,
+        private readonly RED: NodeAPI
+    ) {
+        this.startTimer = setImmediate(() => this.start())
+    }
+
+    registerService(node: HAPServiceNodeType, config: Definition['config']) {
+        const definition = this.definition(config, node)
+        this.services.set(node.id, { node, definition })
+        node.hostNode = this.hostNode
+        node.configured = false
+        node.on(
+            'input',
+            (message: any, _send?: unknown, done?: (error?: Error) => void) => {
+                try {
+                    this.input(node.id, message)
+                    done?.()
+                } catch (error) {
+                    done?.(error as Error)
+                    if (!done) node.error(String(error))
+                }
+            }
+        )
+        node.on('close', (removed: boolean, done: () => void) => {
+            this.services.delete(node.id)
+            this.states.delete(node.id)
+            node.nodeStatusUtils.cleanup()
+            if (!this.stopped && this.booted) {
+                this.rpc('remove', { id: node.id, removed }).then(
+                    () => done(),
+                    (error) => {
+                        node.warn(error.message)
+                        done()
+                    }
+                )
+            } else {
+                if (!this.stopped) this.removedDuringBoot.set(node.id, removed)
+                done()
+            }
+        })
+        node.status({
+            fill: 'blue',
+            shape: 'ring',
+            text: 'Starting child process',
+        })
+        if (this.booted) {
+            this.addService(definition).catch((error) =>
+                node.error(error.message)
+            )
+        }
+    }
+
+    private async addService(definition: Definition) {
+        const dependencies = this.dependencies()
+        return this.rpc('add', {
+            definition,
+            dependencies,
+            pluginModules: this.pluginModules(dependencies),
+        })
+    }
+
+    private definition(config: Definition['config'], node?: any): Definition {
+        const copied = { ...config }
+        if (copied.characteristicProperties && node) {
+            copied.characteristicProperties =
+                copied.characteristicProperties.replace(
+                    /\$\{(.*?)}/g,
+                    (_: string, name: string) =>
+                        this.RED.util.evaluateNodeProperty(
+                            name,
+                            'env',
+                            node,
+                            {}
+                        )
+                )
+        }
+        return {
+            config: copied,
+            credentials: node?.credentials,
+            alias: node?._alias,
+            flow:
+                node?._flow?.TYPE === 'subflow'
+                    ? { TYPE: 'subflow', path: node._flow.path }
+                    : undefined,
+        }
+    }
+
+    private dependencies(): Definition[] {
+        const definitions = new Map<string, Definition>()
+        this.RED.nodes.eachNode((config: any) => {
+            if (dependencyTypes.has(config.type)) {
+                const runtime: any = this.RED.nodes.getNode(config.id)
+                const copy = { ...config }
+                for (const key of Object.keys(copy)) {
+                    if (
+                        runtime &&
+                        Object.hasOwn(runtime, key) &&
+                        typeof runtime[key] !== 'function'
+                    )
+                        copy[key] = runtime[key]
+                }
+                definitions.set(config.id, this.definition(copy, runtime))
+            }
+        })
+        const needed = new Set<string>()
+        const visitConfig = (config: Record<string, any>) => {
+            for (const [key, value] of Object.entries(config)) {
+                if (
+                    (/^plugin[1-8]$/.test(key) || key === 'controller') &&
+                    typeof value === 'string' &&
+                    value
+                )
+                    needed.add(value)
+            }
+            for (const key of ['plugins', 'pluginConfig']) {
+                let value = config[key]
+                if (typeof value === 'string') {
+                    try {
+                        value = JSON.parse(value)
+                    } catch {
+                        continue
+                    }
+                }
+                if (Array.isArray(value)) {
+                    for (const entry of value)
+                        if (entry?.config) visitConfig(entry.config)
+                } else if (value && typeof value === 'object')
+                    visitConfig(value)
+            }
+        }
+        for (const { definition } of this.services.values())
+            visitConfig(definition.config)
+        const result: Definition[] = []
+        const seen = new Set<string>()
+        while (needed.size) {
+            const id = needed.values().next().value as string
+            needed.delete(id)
+            if (seen.has(id)) continue
+            seen.add(id)
+            const definition = definitions.get(id)
+            if (!definition)
+                throw new Error(`Child host cannot resolve config node ${id}`)
+            result.push(definition)
+            visitConfig(definition.config)
+        }
+        return result
+    }
+
+    private pluginModules(dependencies: Definition[]): string[] {
+        const userDir =
+            this.RED.settings.userDir ?? path.join(os.homedir(), '.node-red')
+        const plugins =
+            (this.RED.plugins as any)?.getByType?.('nrchkb-homekit-plugin') ??
+            []
+        const neededPlugins = new Set<string>()
+        for (const definition of [
+            ...dependencies,
+            ...[...this.services.values()].map((entry) => entry.definition),
+        ]) {
+            if (definition.config.pluginId)
+                neededPlugins.add(definition.config.pluginId)
+            let inline = definition.config.plugins
+            if (typeof inline === 'string') {
+                try {
+                    inline = JSON.parse(inline)
+                } catch {
+                    inline = []
+                }
+            }
+            if (Array.isArray(inline))
+                for (const entry of inline)
+                    if (entry?.id) neededPlugins.add(entry.id)
+        }
+        const packages = new Set<string>(
+            plugins
+                .filter((plugin: any) => neededPlugins.has(plugin.metadata.id))
+                .map((plugin: any) => plugin.metadata.packageName)
+        )
+        packages.delete('node-red-contrib-homekit-bridged')
+        return [...packages].flatMap((name) => {
+            const packageRoot = plugins.find(
+                (plugin: any) => plugin.metadata.packageName === name
+            )?.path
+            const registeredManifest = packageRoot
+                ? path.join(packageRoot, 'package.json')
+                : undefined
+            const manifestPath =
+                registeredManifest && existsSync(registeredManifest)
+                    ? registeredManifest
+                    : require.resolve(`${name}/package.json`, {
+                          paths: [userDir, process.cwd()],
+                      })
+            const manifest = require(manifestPath)
+            return Object.values(manifest['node-red']?.plugins ?? {}).map(
+                (entry) =>
+                    path.resolve(path.dirname(manifestPath), String(entry))
+            )
+        })
+    }
+
+    private bootstrap(): Bootstrap {
+        const userDir =
+            this.RED.settings.userDir ?? path.join(os.homedir(), '.node-red')
+        const dependencies = this.dependencies()
+        return {
+            host: this.definition({
+                ...this.hostNode.config,
+                firmwareRev: String(this.hostNode.config.firmwareRev),
+                id: this.hostNode.id,
+                type:
+                    this.hostNode.hostType == 0
+                        ? 'homekit-bridge'
+                        : 'homekit-standalone',
+                separateProcess: false,
+            }),
+            services: [...this.services.values()].map(
+                ({ definition, node }) => {
+                    const setup = this.states.get(node.id)?.setupConfig
+                    return setup
+                        ? {
+                              ...definition,
+                              setupConfig: setup,
+                              config: {
+                                  ...definition.config,
+                                  ...setup,
+                                  waitForSetupMsg: false,
+                                  id: node.id,
+                                  type: node.type,
+                              },
+                          }
+                        : definition
+                }
+            ),
+            dependencies,
+            userDir,
+            logLevel: resolveLogLevel(),
+            custom: customDefinitions(),
+            pluginModules: this.pluginModules(dependencies),
+            restored: [...this.states.values()],
+        }
+    }
+
+    private start() {
+        this.startTimer = undefined
+        if (this.stopped) return
+        let options: Bootstrap
+        try {
+            options = this.bootstrap()
+            // Reject invalid configurations before creating a worker. Retrying
+            // the same oversized or unserializable bootstrap cannot succeed.
+            if (
+                serialize({ kind: 'bootstrap', options }).byteLength > MAX_BYTES
+            )
+                throw new Error(
+                    'Child host bootstrap exceeds the IPC buffer limit'
+                )
+        } catch (error) {
+            this.hostNode.error(`Child host configuration failed: ${error}`)
+            return
+        }
+        const forkOptions: ForkOptions & { windowsHide: boolean } = {
+            serialization: 'advanced',
+            windowsHide: true,
+            execArgv: [],
+            stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
+        }
+        let child: ChildProcess
+        try {
+            child = fork(path.join(__dirname, 'worker.js'), [], forkOptions)
+        } catch (error) {
+            this.hostNode.error(`Child host startup failed: ${error}`)
+            return
+        }
+        this.child = child
+        this.bootServices = new Set(
+            options.services.map((definition) => definition.config.id)
+        )
+        this.bootNodes.clear()
+        this.removedDuringBoot.clear()
+        for (const [id, entry] of this.services)
+            this.bootNodes.set(id, entry.node)
+        this.booted = false
+        this.startupTimer = setTimeout(() => {
+            if (!this.booted) {
+                this.hostNode.error(
+                    'Child host did not initialize within 30 seconds'
+                )
+                child.kill('SIGKILL')
+            }
+        }, 30000)
+        child.on('message', (message: Envelope) => {
+            if (this.child !== child) return
+            try {
+                this.onMessage(message)
+            } catch (error) {
+                this.hostNode.error(`Child host response failed: ${error}`)
+                child.kill('SIGKILL')
+            }
+        })
+        child.on('error', (error) =>
+            this.hostNode.error(`Child host process failed: ${error.message}`)
+        )
+        child.on('close', () => {
+            this.exitedChildren.add(child)
+            clearTimeout(this.startupTimer)
+            this.booted = false
+            this.hostNode.published = false
+            this.port = undefined
+            this.sendingBytes = 0
+            for (const item of this.pending.values()) {
+                clearTimeout(item.timer)
+                item.reject(new Error('Child host exited'))
+            }
+            this.pending.clear()
+            if (this.stopped) return
+            for (const { node } of this.services.values()) {
+                node.configured = false
+                node.status({
+                    fill: 'red',
+                    shape: 'ring',
+                    text: 'Child process restarting',
+                })
+            }
+            this.hostNode.warn('Child host exited; restarting only this host')
+            this.restartTimer = setTimeout(
+                () => this.start(),
+                Math.min(30000, 1000 * 2 ** Math.min(this.failures++, 5))
+            )
+        })
+        try {
+            this.send({ kind: 'bootstrap', options })
+        } catch (error) {
+            this.hostNode.error(`Child host startup failed: ${error}`)
+            clearTimeout(this.startupTimer)
+            child.kill('SIGKILL')
+        }
+    }
+
+    private send(message: Envelope) {
+        const child = this.child
+        if (!child?.connected) throw new Error('Child host is disconnected')
+        const bytes = serialize(message).byteLength
+        if (this.sendingBytes + bytes > MAX_BYTES)
+            throw new Error('Child host IPC buffer is full')
+        this.sendingBytes += bytes
+        try {
+            child.send(message, (error: Error | null) => {
+                if (this.child !== child) return
+                this.sendingBytes = Math.max(0, this.sendingBytes - bytes)
+                if (error && !this.stopped) {
+                    this.hostNode.warn(
+                        `Child host IPC delivery failed: ${error.message}`
+                    )
+                    if (message.kind === 'bootstrap') {
+                        clearTimeout(this.startupTimer)
+                        child.kill('SIGKILL')
+                    }
+                }
+            })
+        } catch (error) {
+            this.sendingBytes -= bytes
+            throw error
+        }
+    }
+
+    input(id: string, message: unknown) {
+        if (this.stopped) throw new Error('Child host is closing')
+        const envelope = { kind: 'input', id, message }
+        if (this.booted) this.send(envelope)
+        else {
+            const bytes = serialize(envelope).byteLength
+            if (
+                this.queue.length >= MAX_MESSAGES ||
+                this.queueBytes + bytes > MAX_BYTES
+            )
+                throw new Error('Child host startup input queue is full')
+            this.queue.push(envelope)
+            this.queueBytes += bytes
+        }
+    }
+
+    private onMessage(message: Envelope) {
+        if (message.kind === 'reply') {
+            const pending = this.pending.get(message.requestId!)
+            if (!pending) return
+            this.pending.delete(message.requestId!)
+            clearTimeout(pending.timer)
+            if (message.error) pending.reject(new Error(message.error))
+            else pending.resolve(message.value)
+        } else if (message.kind === 'booted') {
+            this.booted = true
+            clearTimeout(this.startupTimer)
+            for (const id of this.bootServices) {
+                if (
+                    !this.services.has(id) ||
+                    this.services.get(id)!.node !== this.bootNodes.get(id)
+                ) {
+                    this.rpc('remove', {
+                        id,
+                        removed: this.removedDuringBoot.get(id) ?? true,
+                    }).catch((error) => this.hostNode.warn(error.message))
+                }
+            }
+            for (const { definition, node } of this.services.values()) {
+                if (
+                    !this.bootServices.has(node.id) ||
+                    this.bootNodes.get(node.id) !== node
+                )
+                    this.addService(definition).catch((error) =>
+                        node.error(error.message)
+                    )
+            }
+            this.removedDuringBoot.clear()
+            this.bootNodes.clear()
+            const queued = this.queue.splice(0)
+            this.queueBytes = 0
+            for (const item of queued) {
+                try {
+                    this.send(item)
+                } catch (error) {
+                    this.hostNode.warn(String(error))
+                }
+            }
+        } else if (message.kind === 'host') {
+            this.hostNode.published = message.published
+            this.hostNode.paired = message.paired
+            this.port = message.port
+        } else if (message.kind === 'state') {
+            const state = message.state as ServiceState
+            const entry = this.services.get(state.id)
+            if (!entry) return
+            this.states.set(state.id, state)
+            const service = Service.deserialize(state.service)
+            entry.node.service = service
+            entry.node.accessory = new Accessory(
+                state.accessoryName,
+                state.accessoryId
+            )
+            entry.node.accessory.addService(service)
+            entry.node.reachable = state.reachable
+            entry.node.configured = true
+            entry.node.supported = new Set(
+                service.characteristics.map(
+                    (characteristic) => characteristic.constructor.name
+                )
+            )
+        } else if (message.kind === 'output') {
+            this.services.get(message.id)?.node.send(message.message)
+        } else if (message.kind === 'status') {
+            this.services.get(message.id)?.node.status(message.status)
+        } else if (message.kind === 'log') {
+            const node = this.services.get(message.id)?.node ?? this.hostNode
+            if (message.level === 'error') node.error(message.message)
+            else node.warn(message.message)
+        }
+    }
+
+    rpc(kind: string, fields: Record<string, any> = {}): Promise<any> {
+        if (this.stopped && kind !== 'shutdown')
+            return Promise.reject(new Error('Child host is closing'))
+        if (!this.booted && kind !== 'shutdown')
+            return Promise.reject(new Error('Child host is starting'))
+        if (this.pending.size >= MAX_MESSAGES)
+            return Promise.reject(new Error('Too many child host requests'))
+        return new Promise((resolve, reject) => {
+            const requestId = ++this.sequence
+            const timer = setTimeout(() => {
+                this.pending.delete(requestId)
+                reject(new Error(`Child host ${kind} request timed out`))
+            }, 15000)
+            this.pending.set(requestId, { resolve, reject, timer })
+            try {
+                this.send({ kind, ...fields, requestId })
+            } catch (error) {
+                clearTimeout(timer)
+                this.pending.delete(requestId)
+                reject(error)
+            }
+        })
+    }
+
+    refreshCharacteristics() {
+        if (this.booted && !this.stopped)
+            this.rpc('custom', {
+                definitions: customDefinitions(),
+                logLevel: resolveLogLevel(),
+            }).catch((error) => this.hostNode.warn(error.message))
+    }
+
+    async close(removed: boolean) {
+        if (this.stopped) return
+        this.stopped = true
+        if (this.startTimer) clearImmediate(this.startTimer)
+        clearTimeout(this.restartTimer)
+        clearTimeout(this.startupTimer)
+        this.queue = []
+        this.queueBytes = 0
+        const child = this.child
+        if (!child || this.exitedChildren.has(child)) {
+            try {
+                if (child)
+                    refreshHostPersistence(
+                        this.hostNode.bridgeUsername,
+                        this.RED.settings.userDir ??
+                            path.join(os.homedir(), '.node-red')
+                    )
+            } finally {
+                this.services.clear()
+                this.states.clear()
+            }
+            return
+        }
+        const exited = new Promise<void>((resolve) =>
+            child.once('close', () => resolve())
+        )
+        const force = setTimeout(() => {
+            this.hostNode.warn(
+                'Child host graceful shutdown timed out; terminating it'
+            )
+            child.kill('SIGKILL')
+        }, 10000)
+        try {
+            if (child.connected)
+                await this.rpc('shutdown', { removed }).catch(() => {})
+            await exited
+            refreshHostPersistence(
+                this.hostNode.bridgeUsername,
+                this.RED.settings.userDir ??
+                    path.join(os.homedir(), '.node-red')
+            )
+        } finally {
+            clearTimeout(force)
+            this.services.clear()
+            this.states.clear()
+        }
+    }
+}
+
+export function attachChildService(
+    RED: NodeAPI,
+    node: HAPServiceNodeType
+): boolean {
+    const definitions = new Map<string, any>()
+    RED.nodes.eachNode?.((definition) =>
+        definitions.set(definition.id, definition)
+    )
+    let config: any = node.config
+    const seen = new Set<string>()
+    while (config && !seen.has(config.id)) {
+        seen.add(config.id)
+        if (config.isParent !== false) {
+            const id = config.hostType == 1 ? config.accessoryId : config.bridge
+            const host = RED.nodes.getNode(id) as HAPHostNodeType | undefined
+            if (!host?.childProcess) return false
+            host.childProcess.registerService(node, {
+                ...node.config,
+                id: node.id,
+                type: node.type,
+            })
+            return true
+        }
+        config =
+            definitions.get(config.parentService) ??
+            (RED.nodes.getNode(config.parentService) as any)?.config
+    }
+    return false
+}
+
+export function refreshChildHosts(RED: NodeAPI) {
+    RED.nodes.eachNode?.((definition) => {
+        if (!serviceTypes.has(definition.type))
+            (
+                RED.nodes.getNode(definition.id) as HAPHostNodeType | undefined
+            )?.childProcess?.refreshCharacteristics()
+    })
+}
