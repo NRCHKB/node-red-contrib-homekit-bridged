@@ -112,8 +112,8 @@ mutations.push(
     [
         'lib/HAPHostNode',
         'controller storage saved for a deleted host',
-        '!removed && this.published',
-        'this.published',
+        '!removed && this.host.controllerStorage.loaded',
+        'this.host.controllerStorage.loaded',
         adaptiveLightingTests,
     ],
     [
@@ -185,6 +185,7 @@ const run = (tests) => {
             vitest,
             'run',
             ...tests,
+            '--no-file-parallelism',
             '--reporter=json',
             `--outputFile=${reportPath}`,
         ],

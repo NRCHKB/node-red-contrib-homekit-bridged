@@ -152,9 +152,10 @@ callback consumption/expiration. This is a targeted check, not an exhaustive
 mutation score. A runner timeout or infrastructure failure is not a killed
 mutation; the JSON report must contain completed failing tests.
 
-The runner modifies generated build files and restores each in `finally`.
-Run it separately from builds and other tests to avoid reading mutated code.
-If the process is forcibly interrupted, rebuild before running other commands.
+The runner builds the project first, then modifies generated build files and
+restores each in `finally`. Run it separately from builds and other tests to
+avoid reading mutated code. If the process is forcibly interrupted, rebuild
+before running other commands.
 
 ## Packaged installation
 

@@ -136,8 +136,14 @@ const createHost = (id: string) => {
             node.host.controllerStorage.load(node.bridgeUsername)
             node.published = true
         },
-        restart: () => handlers.get('close')?.(false, vi.fn()),
-        remove: () => handlers.get('close')?.(true, vi.fn()),
+        restart: () =>
+            new Promise<void>((resolve) =>
+                handlers.get('close')?.(false, resolve)
+            ),
+        remove: () =>
+            new Promise<void>((resolve) =>
+                handlers.get('close')?.(true, resolve)
+            ),
         settle: () => HAPStorage.records().settled(storageKey),
         // What a later Node-RED run would load from disk for the lamp.
         storedTransitionStart: (): number | undefined => {
@@ -197,7 +203,9 @@ describe('HAPHostNode Adaptive Lighting with HAP storage', () => {
         old.publish()
         expect(activeTransitionStart(old.controller)).toBe(start)
 
+        const save = vi.spyOn(old.node.host.controllerStorage, 'save')
         await old.restart()
+        expect(save).toHaveBeenCalledTimes(1)
         const live = createHost(id)
         live.publish()
 
@@ -273,7 +281,9 @@ describe('HAPHostNode Adaptive Lighting with HAP storage', () => {
         old.seed(Date.now() - HOUR)
         old.publish()
 
+        const save = vi.spyOn(old.node.host.controllerStorage, 'save')
         await old.remove()
+        expect(save).not.toHaveBeenCalled()
         const storage = HAPStorage.records()
         const setItem = vi.spyOn(storage, 'setItem')
         const removeItem = vi.spyOn(storage, 'removeItem')

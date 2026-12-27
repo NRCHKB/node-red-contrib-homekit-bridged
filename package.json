@@ -1,6 +1,6 @@
 {
     "name": "node-red-contrib-homekit-bridged",
-    "version": "2.0.0-dev.20",
+    "version": "2.0.0-dev.21",
     "description": "Node-RED nodes to simulate Apple HomeKit devices.",
     "main": "build/nodes/nrchkb.js",
     "packageManager": "npm@10.9.4",
@@ -15,7 +15,7 @@
         "test:ci": "vitest run --no-file-parallelism",
         "test:watch": "vitest",
         "test:coverage": "vitest run --coverage",
-        "test:mutation": "node scripts/test-mutations.cjs",
+        "test:mutation": "npm run build && node scripts/test-mutations.cjs",
         "test:package": "node scripts/test-package.cjs",
         "lockfile:sync": "node scripts/sync-lockfile.cjs",
         "migrate:service2": "node build/scripts/migrate-homekit-service-flows.js",
