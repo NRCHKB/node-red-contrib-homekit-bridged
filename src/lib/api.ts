@@ -773,8 +773,6 @@ const buildAPI = (RED: NodeAPI) => {
                 registeredCustomCharacteristicKeys.add(key)
             })
 
-            refreshChildHosts(RED)
-
             new Promise((resolve) => {
                 const isRedInitialized = () => {
                     try {
@@ -791,6 +789,7 @@ const buildAPI = (RED: NodeAPI) => {
                 isRedInitialized()
             })
                 .then(() => {
+                    refreshChildHosts(RED)
                     RED.nodes.eachNode((node) => {
                         if (
                             node.type === 'homekit-service' ||
