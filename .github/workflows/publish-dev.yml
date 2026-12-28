@@ -47,6 +47,7 @@ jobs:
               if: contains(steps.package-version.outputs.current-version, 'dev') == true
               run: |
                   npm ci
+                  node -e "if (require('semver').lt(require('child_process').execSync('npm --version').toString().trim(), '11.5.1')) { console.error('Trusted publishing requires npm 11.5.1 or later'); process.exit(1); }"
                   npm run build
                   npm publish --tag dev
             - name: Discord notification

@@ -42,10 +42,9 @@ jobs:
               if: contains(steps.package-version.outputs.current-version, 'dev') != true
               run: |
                   npm ci
+                  node -e "if (require('semver').lt(require('child_process').execSync('npm --version').toString().trim(), '11.5.1')) { console.error('Trusted publishing requires npm 11.5.1 or later'); process.exit(1); }"
                   npm run build
                   npm publish
-              env:
-                  NODE_AUTH_TOKEN: ${{secrets.NODE_TKN}}
 
     publish-gpr:
         needs: build
@@ -55,22 +54,41 @@ jobs:
             packages: write
         steps:
             - uses: actions/checkout@v4
-            - uses: actions/setup-node@v4
+            - uses: actions/setup-node@v6
               with:
-                  node-version: 22
-                  registry-url: https://npm.pkg.github.com/
-                  scope: "@nrchkb"
+                  node-version: "24"
+                  package-manager-cache: false
             - name: Extract PACKAGE_VERSION
               id: package-version
               uses: martinbeentjes/npm-get-version-action@master
-            - name: Publish
+            - name: Build
               if: contains(steps.package-version.outputs.current-version, 'dev') != true
               run: |
                   npm ci
                   npm run build
-                  npm publish
+            - uses: actions/setup-node@v6
+              if: contains(steps.package-version.outputs.current-version, 'dev') != true
+              with:
+                  node-version: "24"
+                  registry-url: https://npm.pkg.github.com/
+                  scope: "@nrchkb"
+                  package-manager-cache: false
+            - name: Publish
+              if: contains(steps.package-version.outputs.current-version, 'dev') != true
+              run: |
+                  npm pkg set name=@nrchkb/node-red-contrib-homekit-bridged
+                  npm publish --registry=https://npm.pkg.github.com/
               env:
-                  NODE_AUTH_TOKEN: ${{secrets.GHUB_TKN}}
+                  NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    update-flow-library:
+        needs: publish-npm
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - name: Extract PACKAGE_VERSION
+              id: package-version
+              uses: martinbeentjes/npm-get-version-action@master
             - name: Update Node-Red flow-library
               if: contains(steps.package-version.outputs.current-version, 'dev') != true
               uses: Zehir/update-package-node-red-flow-library-action@v1.0.5
