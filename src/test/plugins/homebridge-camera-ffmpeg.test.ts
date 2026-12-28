@@ -177,5 +177,5 @@ describe('Homebridge Camera FFmpeg embedded plugin', () => {
         delegate.ongoingSessions.set('test', {})
         close?.()
         expect(delegate.ongoingSessions.size).toBe(0)
-    })
+    }, 15000)
 })

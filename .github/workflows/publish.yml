@@ -81,6 +81,28 @@ jobs:
               env:
                   NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+    create-release:
+        needs: publish-npm
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+        steps:
+            - uses: actions/checkout@v4
+            - name: Extract PACKAGE_VERSION
+              id: package-version
+              uses: martinbeentjes/npm-get-version-action@master
+            - name: Create GitHub Release
+              if: contains(steps.package-version.outputs.current-version, 'dev') != true
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  VERSION: ${{ steps.package-version.outputs.current-version }}
+              run: |
+                  node scripts/extract-release-notes.cjs "$VERSION" > release-notes.md
+                  gh release create "v$VERSION" \
+                      --title "Release $VERSION" \
+                      --notes-file release-notes.md \
+                      --target "${{ github.sha }}"
+
     update-flow-library:
         needs: publish-npm
         runs-on: ubuntu-latest
@@ -89,6 +111,23 @@ jobs:
             - name: Extract PACKAGE_VERSION
               id: package-version
               uses: martinbeentjes/npm-get-version-action@master
+            - name: Wait for package to be available on npm
+              if: contains(steps.package-version.outputs.current-version, 'dev') != true
+              env:
+                  PACKAGE_NAME: node-red-contrib-homekit-bridged
+                  PACKAGE_VERSION: ${{ steps.package-version.outputs.current-version }}
+              run: |
+                  echo "Waiting for $PACKAGE_NAME@$PACKAGE_VERSION to be available on npm..."
+                  for attempt in $(seq 1 60); do
+                      published="$(npm view "$PACKAGE_NAME@$PACKAGE_VERSION" version --prefer-online 2>/dev/null | tr -d '[:space:]' || true)"
+                      if [ "$published" = "$PACKAGE_VERSION" ]; then
+                          echo "Available on npm after $(((attempt - 1) * 10))s"
+                          exit 0
+                      fi
+                      sleep 10
+                  done
+                  echo "::error::$PACKAGE_NAME@$PACKAGE_VERSION was not available on npm after 10 minutes"
+                  exit 1
             - name: Update Node-Red flow-library
               if: contains(steps.package-version.outputs.current-version, 'dev') != true
               uses: Zehir/update-package-node-red-flow-library-action@v1.0.5

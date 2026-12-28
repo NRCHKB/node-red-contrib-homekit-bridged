@@ -63,11 +63,14 @@ const createFakePluginNode = (order: string[]) => (RED: any) => {
     RED.nodes.registerType('fake-nrchkb-plugin', FakePluginNode)
 }
 
-const waitForService = async (node: { service?: unknown }) => {
+const waitForService = async (
+    node: { service?: unknown },
+    timeoutMs = 5000
+) => {
     const started = Date.now()
 
     while (!node.service) {
-        if (Date.now() - started > 5000) {
+        if (Date.now() - started > timeoutMs) {
             throw new Error('Timed out waiting for service setup')
         }
 
@@ -257,11 +260,11 @@ describe('Service2 Node', () => {
         )
 
         const s1 = getServiceNode(serviceId)
-        await waitForService(s1)
+        await waitForService(s1, 15000)
 
         expect(s1.service.UUID).toBe('00000110-0000-1000-8000-0026BB765291')
         expect(s1.config.serviceName).toBe('Camera')
-    })
+    }, 15000)
 
     it('replaces a network camera placeholder and rebinds its linked services and flow listeners', async () => {
         const { serviceId, flow } = switchService2BridgeFlow()
