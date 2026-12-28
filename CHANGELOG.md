@@ -13,6 +13,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] - 2026-12-28
+
+### Added
+
+- Include `CHANGELOG.md` in the published npm package.
+- Automatically create a GitHub Release named `Release <version>` with tag `v<version>` after publishing to npm, using the matching `CHANGELOG.md` section (without its version header) as release notes.
+- Wait until the published version is visible on npm before updating the Node-RED flow library.
+
 ## [2.0.1] - 2026-12-28
 
 ### Fixed
