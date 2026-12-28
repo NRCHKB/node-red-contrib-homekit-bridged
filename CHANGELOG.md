@@ -13,6 +13,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.1] - 2026-12-28
+
+### Fixed
+
+- Correct release publishing to npm and GitHub Packages, and update the Node-RED flow library independently of GitHub Packages.
+- Wait for Node-RED to initialize before refreshing child hosts and custom characteristic listeners, preventing a startup error. Thanks to [@andopifo](https://github.com/andopifo) for the report and diagnosis ([#588](https://github.com/NRCHKB/node-red-contrib-homekit-bridged/issues/588)).
+
 ## [2.0.0] - 2026-12-28
 
 Backward compatibility was lost for custom mDNS configuration.
