@@ -49,7 +49,9 @@ type RouteHarness = {
             ) => void
         }
         nodes: {
-            eachNode: () => undefined
+            eachNode: (
+                visit: (node: { id: string; type: string }) => void
+            ) => void
             getNode: (id: string) => unknown
         }
     }
@@ -150,6 +152,7 @@ loggerSetup({
 describe('api', () => {
     beforeEach(() => vi.stubEnv('NRCHKB_EXPERIMENTAL', 'true'))
     afterEach(() => {
+        vi.useRealTimers()
         vi.restoreAllMocks()
         vi.unstubAllEnvs()
     })
@@ -668,6 +671,63 @@ describe('api', () => {
             EveCharacteristics
         )
     })
+
+    it.each([false, true])(
+        'refreshes child hosts and service listeners when Node-RED is ready (initially ready: %s)',
+        async (initiallyReady) => {
+            vi.useFakeTimers()
+            vi.spyOn(
+                buildStorage.Storage,
+                'loadCustomCharacteristics'
+            ).mockResolvedValue([
+                {
+                    name: 'Race Test',
+                    UUID: 'A2C5E7B1-9C8D-4F4C-9C5E-000000000099',
+                },
+            ])
+            const refreshCharacteristics = vi.fn()
+            const characteristic = {
+                setProps: vi.fn().mockReturnThis(),
+                removeListener: vi.fn(),
+                on: vi.fn(),
+            }
+            const service = {
+                characteristicProperties: { RaceTest: { minValue: 1 } },
+                service: { getCharacteristic: vi.fn(() => characteristic) },
+                supported: new Set<string>(),
+                onCharacteristicGet: vi.fn(),
+                onCharacteristicSet: vi.fn(),
+                onCharacteristicChange: vi.fn(),
+            }
+            const { RED } = createRouteHarness({
+                host: { childProcess: { refreshCharacteristics } },
+                service,
+            })
+            let ready = initiallyReady
+            RED.nodes.eachNode = (visit) => {
+                if (!ready) throw new TypeError('activeFlowConfig is null')
+                visit({ id: 'host', type: 'homekit-bridge' })
+                visit({ id: 'service', type: 'homekit-service' })
+            }
+
+            APIFactory(RED as never).init()
+            await vi.advanceTimersByTimeAsync(0)
+            if (!initiallyReady) {
+                expect(refreshCharacteristics).not.toHaveBeenCalled()
+                expect(service.service.getCharacteristic).not.toHaveBeenCalled()
+                ready = true
+                await vi.advanceTimersByTimeAsync(1000)
+            }
+
+            expect(refreshCharacteristics).toHaveBeenCalledOnce()
+            expect(service.service.getCharacteristic).toHaveBeenCalledOnce()
+            expect(characteristic.setProps).toHaveBeenCalledWith({
+                minValue: 1,
+            })
+            expect(characteristic.on).toHaveBeenCalledTimes(3)
+            expect(service.supported.has('RaceTest')).toBe(true)
+        }
+    )
 
     it('contains corrupt stored custom characteristic definitions', async () => {
         vi.spyOn(
