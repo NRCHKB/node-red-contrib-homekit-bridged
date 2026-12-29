@@ -320,6 +320,7 @@ build/**/*.js
 resources/characteristics.js
 
 *.d.ts
+!src/editor/characteristics/globals.d.ts
 
 .npm-upgrade.json
 

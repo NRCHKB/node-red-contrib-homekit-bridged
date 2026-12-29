@@ -31,7 +31,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Opening or importing a flow no longer writes help text into HomeKit node descriptions. This prevents unrelated **Modified Nodes** deploys from restarting bridges and resetting characteristic values. Previously saved descriptions stay intact. Thanks @S474N for reporting [#591](https://github.com/NRCHKB/node-red-contrib-homekit-bridged/issues/591).
 - Opening Service 2 no longer changes live plugin settings. Clicking **Done** without edits preserves omitted bridge and plugin fields on imported switches.
 - Preserve correctly formatted legacy PINs when importing or editing bridges and standalone accessories. The editor still rejects restricted PINs entered as new values.
-- All example bridges now include valid `xxxx-xxxx` sample PINs, including the previously empty PIN in Characteristic Startup. Replace public sample PINs with unique PINs before deploying new bridges.
+- Bundled examples now use valid `xxxx-xxxx` sample bridge PINs. Replace public sample PINs with unique PINs before deploying new bridges.
 - Keep the HomeKit Pairing sidebar QR card visible when a bridge changes publication state, and return unpublished pairing state without an HTTP 409 response.
 
 ### Testing
