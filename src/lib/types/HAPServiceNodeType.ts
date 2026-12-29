@@ -23,6 +23,8 @@ import type PublishTimersType from './PublishTimersType'
 type HAPServiceNodeType = NodeType & {
     config: HAPServiceConfigType
     RED: NodeAPI
+    stateChannel?: import('../runtime/CharacteristicState').StateChannel
+    bindState?: (key: string, c: Characteristic) => void
     setupDone: boolean
     configured: boolean
     handleWaitForSetup: (msg: any) => any

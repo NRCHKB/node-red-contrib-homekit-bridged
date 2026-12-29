@@ -355,8 +355,7 @@ Defines a HomeKit accessory that is paired directly in the Apple Home app. Use i
             }
 
             if (!validatePinCode(node.pinCode)) {
-                node.pinCode = generatePinCode()
-                $('#node-config-input-pinCode').val(this.pinCode)
+                $('#node-config-input-pinCode').val(generatePinCode())
             }
 
             $('#node-config-input-allowMessagePassthrough').prop(

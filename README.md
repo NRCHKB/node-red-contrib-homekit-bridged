@@ -88,6 +88,10 @@ Lighting, cameras and a full redeploy on your installation. See the
 
 [**Discord**](https://discord.gg/uvYac5u) Again, one of us is on Discord every day, always ready to help!
 
+### Characteristic startup and persistence
+
+Service and Service 2 support per-characteristic **Normal**, **Default**, **Restore** and **Wait** policies. Existing flows keep their current behavior. See the [editor and storage guide](docs/characteristic-state.md) and [example flow](examples/switch/02%20-%20Characteristic%20Startup.json).
+
 ### Development
 
 Bridge and Standalone settings now offer **Runtime → Run in separate process**

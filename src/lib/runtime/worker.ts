@@ -6,6 +6,7 @@ import { Characteristic, HAPStorage, Service } from '@homebridge/hap-nodejs'
 import { registerEmbeddedPlugins } from '../../plugins/embedded'
 import { Storage } from '../Storage'
 import { setDefaultLogLevel } from '../utils/LogUtils'
+import { eventOnly, managed, type StateChannel } from './CharacteristicState'
 import {
     type Bootstrap,
     type Definition,
@@ -115,6 +116,25 @@ class HostRuntime {
             _flow: definition?.flow,
             childAcceptedSetup: definition?.setupConfig,
         })
+        if (definition?.generation) {
+            node.stateChannel = {
+                saved: definition.saved,
+                send: (update) => {
+                    if (
+                        'keys' in update &&
+                        !definition.saved &&
+                        !update.keys.length
+                    )
+                        return
+                    this.send({
+                        kind: 'characteristicState',
+                        id: node.id,
+                        generation: definition.generation,
+                        update,
+                    })
+                },
+            } satisfies StateChannel
+        }
         node.send = (message: unknown) =>
             this.send({ kind: 'output', id: node.id, message })
         node.status = (status: unknown) =>
@@ -198,7 +218,13 @@ class HostRuntime {
                                 (candidate: any) =>
                                     candidate.UUID === saved.UUID
                             )
-                        if (characteristic) characteristic.value = saved.value
+                        if (
+                            characteristic &&
+                            !managed(characteristic) &&
+                            !eventOnly(characteristic.UUID) &&
+                            !characteristic.props.transient
+                        )
+                            characteristic.value = saved.value
                     }
                     node.reachable = restored.reachable
                     this.options!.restored = this.options!.restored.filter(
@@ -426,6 +452,7 @@ class HostRuntime {
                             characteristic.removeListener(event, listener)
                             characteristic.on(event, listener)
                         }
+                        node.bindState?.(key, characteristic)
                         node.supported.add(key)
                     }
                     this.scheduleState(node)

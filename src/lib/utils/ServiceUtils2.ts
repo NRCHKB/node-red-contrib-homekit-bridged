@@ -29,6 +29,8 @@ import type {
     SessionIdentifier,
 } from '../hap/hap-nodejs'
 import NRCHKBError from '../NRCHKBError'
+import { acceptInput } from '../runtime/CharacteristicState'
+import { valueStore } from '../runtime/ValueStore'
 import { Storage } from '../Storage'
 import type HAPService2ConfigType from '../types/HAPService2ConfigType'
 import type HAPService2NodeType from '../types/HAPService2NodeType'
@@ -466,6 +468,11 @@ const buildServiceUtils2 = (node: HAPService2NodeType) => {
                     Characteristic[key]
                 )
 
+                if (
+                    value !== NO_RESPONSE_MSG &&
+                    acceptInput(characteristic, normalizedValue, context)
+                )
+                    continue
                 if (context !== null) {
                     characteristic.setValue(normalizedValue, context)
                 } else {
@@ -496,6 +503,9 @@ const buildServiceUtils2 = (node: HAPService2NodeType) => {
     }
 
     const onClose = async (removed: boolean, done: () => void) => {
+        const store = node.stateChannel ? undefined : valueStore(node.RED)
+        if (removed) store?.remove(node.id)
+        const flushed = store?.flush()
         node.nrchkbClosing = true
 
         if (node.waitForParentTimer) {
@@ -539,6 +549,7 @@ const buildServiceUtils2 = (node: HAPService2NodeType) => {
             // Clean up any pending status timeouts
             node.nodeStatusUtils.cleanup()
 
+            if (flushed) await flushed
             done()
         }
     }

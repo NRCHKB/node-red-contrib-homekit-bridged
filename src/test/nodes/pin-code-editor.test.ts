@@ -42,3 +42,84 @@ describe('HomeKit editor PIN validation', () => {
         expect(validate(value)).toBe(false)
     )
 })
+
+describe('HomeKit editor PIN auto-generation', () => {
+    it.each([
+        ['build/nodes/bridge.html', 'homekit-bridge'],
+        ['build/nodes/standalone.html', 'homekit-standalone'],
+    ])(
+        'fills the %s input without mutating the node before Done',
+        (filename, nodeType) => {
+            const nodeHtml = readFileSync(filename, 'utf8')
+            const scripts = [
+                ...nodeHtml.matchAll(
+                    /<script type="text\/javascript">([\s\S]*?)<\/script>/g
+                ),
+            ]
+                .map((match) => match[1])
+                .join('\n')
+            const definitions: Record<
+                string,
+                { oneditprepare: (this: Record<string, unknown>) => void }
+            > = {}
+            const values: Record<string, unknown> = {}
+            const stub = (selector: string): Record<string, unknown> => ({
+                append: () => stub(selector),
+                attr: () => stub(selector),
+                change: () => stub(selector),
+                closest: () => stub(selector),
+                fadeIn: () => stub(selector),
+                fadeOut: () => stub(selector),
+                filter: () => stub(selector),
+                find: () => stub(selector),
+                hide: () => stub(selector),
+                prop: () => stub(selector),
+                show: () => stub(selector),
+                stop: () => stub(selector),
+                text: () => stub(selector),
+                typedInput: () => stub(selector),
+                val: (value?: unknown) => {
+                    if (value !== undefined) {
+                        values[selector] = value
+                        return stub(selector)
+                    }
+                    return values[selector]
+                },
+            })
+
+            vm.runInNewContext(scripts, {
+                $: stub,
+                RED: {
+                    nodes: {
+                        registerType: (
+                            type: string,
+                            def: (typeof definitions)[string]
+                        ) => {
+                            definitions[type] = def
+                        },
+                    },
+                },
+                accessoryCategories: {},
+                appendNRCHKBLogLevelRow: () => undefined,
+                applyAdvertiserRecommendation: () => undefined,
+                applyDefaultNodeDocumentation: () => undefined,
+                generatePinCode: () => '6861-0644',
+                hostNameValidator: () => true,
+                nrchkbVersion: 'test',
+                validatePinCode: validate,
+                versionValidator: () => true,
+                window: { matchMedia: () => ({ matches: true }) },
+            })
+
+            const node: Record<string, unknown> = {
+                id: 'host-1',
+                pinCode: '',
+                allowMessagePassthrough: true,
+            }
+            definitions[nodeType].oneditprepare.call(node)
+
+            expect(values['#node-config-input-pinCode']).toBe('6861-0644')
+            expect(node.pinCode).toBe('')
+        }
+    )
+})

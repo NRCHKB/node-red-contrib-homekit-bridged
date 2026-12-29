@@ -349,8 +349,7 @@ Advertiser guide:
             }
 
             if (!validatePinCode(this.pinCode)) {
-                this.pinCode = generatePinCode()
-                $('#node-config-input-pinCode').val(this.pinCode)
+                $('#node-config-input-pinCode').val(generatePinCode())
             }
 
             if (typeof this.allowMessagePassthrough == 'undefined') {

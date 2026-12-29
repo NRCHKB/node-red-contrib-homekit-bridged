@@ -1,6 +1,8 @@
 import { Characteristic, type SerializedService } from '@homebridge/hap-nodejs'
 
 export type Definition = {
+    generation?: number
+    saved?: import('./ValueStore').Snapshot
     config: Record<string, any> & { id: string; type: string }
     credentials?: Record<string, unknown>
     alias?: string

@@ -19,6 +19,8 @@ import {
 } from '../camera/CameraControl'
 import type { HAPConnection } from '../hap/hap-nodejs'
 import NRCHKBError from '../NRCHKBError'
+import { acceptInput } from '../runtime/CharacteristicState'
+import { valueStore } from '../runtime/ValueStore'
 import type HAPServiceConfigType from '../types/HAPServiceConfigType'
 import type HAPServiceNodeType from '../types/HAPServiceNodeType'
 import { scopedLogger } from './LogUtils'
@@ -320,6 +322,11 @@ const buildServiceUtils = (node: HAPServiceNodeType) => {
                     Characteristic[key]
                 )
 
+                if (
+                    value !== NO_RESPONSE_MSG &&
+                    acceptInput(characteristic, normalizedValue, context)
+                )
+                    continue
                 if (context !== null) {
                     characteristic.setValue(normalizedValue, context)
                 } else {
@@ -353,6 +360,9 @@ const buildServiceUtils = (node: HAPServiceNodeType) => {
     }
 
     const onClose = async (removed: boolean, done: () => void) => {
+        const store = node.stateChannel ? undefined : valueStore(node.RED)
+        if (removed) store?.remove(node.id)
+        const flushed = store?.flush()
         if (node.waitForParentTimer) {
             clearTimeout(node.waitForParentTimer)
             node.waitForParentTimer = undefined
@@ -415,6 +425,7 @@ const buildServiceUtils = (node: HAPServiceNodeType) => {
             // Clean up any pending status timeouts
             node.nodeStatusUtils.cleanup()
 
+            if (flushed) await flushed
             done()
         }
     }

@@ -1,16 +1,16 @@
 {
     "name": "node-red-contrib-homekit-bridged",
-    "version": "2.1.0",
+    "version": "2.2.0-dev.0",
     "description": "Node-RED nodes to simulate Apple HomeKit devices.",
     "main": "build/nodes/nrchkb.js",
     "packageManager": "npm@10.9.4",
     "scripts": {
-        "clean": "del-cli \"build/lib\" \"build/**/*.js\"",
+        "clean": "del-cli \"build/lib\" \"build/**/*.js\" \"resources/characteristics.js\"",
         "build": "npm run clean && node esbuild.config.js",
         "watch:ts": "node esbuild.config.js --watch",
         "watch:nodered": "nodemon --watch build -e js,html --exec node-red",
         "dev": "concurrently \"npm run watch:ts\" \"npm run watch:nodered\"",
-        "typecheck": "tsc --noEmit",
+        "typecheck": "tsc --noEmit && tsc -p tsconfig.editor.json --noEmit",
         "test": "vitest run",
         "test:ci": "vitest run --no-file-parallelism",
         "test:watch": "vitest",
@@ -101,12 +101,7 @@
     "engines": {
         "node": ">=22.20.0"
     },
-    "files": [
-        "/build",
-        "/examples",
-        "/docs/child-processes.md",
-        "CHANGELOG.md"
-    ],
+    "files": ["/build", "/resources", "/docs", "/examples", "CHANGELOG.md"],
     "allowScripts": {
         "ffmpeg-for-homebridge@2.2.2": true,
         "esbuild@0.28.2": true

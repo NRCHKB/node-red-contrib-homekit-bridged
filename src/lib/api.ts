@@ -10,7 +10,7 @@ import type express from 'express'
 import type { NodeAPI } from 'node-red'
 import { registerEmbeddedPlugins } from '../plugins/embedded'
 import { listPlugins, registerNodeRedPlugins } from '../plugins/registry'
-
+import { catalogue } from './CharacteristicCatalogue'
 import EveCharacteristics from './hap/eve-app/EveCharacteristics'
 import { migrateFlow, migrateNode } from './migration/NodeMigration'
 import {
@@ -18,6 +18,7 @@ import {
     formatPinCodeForPairing,
 } from './PairingQRCode'
 import { refreshChildHosts } from './runtime/ChildHost'
+import { registerCleanup } from './runtime/ValueStore'
 import { Storage } from './Storage'
 import type CustomCharacteristicType from './types/CustomCharacteristicType'
 import type HAPHostNodeType from './types/HAPHostNodeType'
@@ -246,6 +247,13 @@ const buildAPI = (RED: NodeAPI) => {
                 }
             })
 
+        RED.httpAdmin.get(
+            '/nrchkb/characteristics',
+            RED.auth.needsPermission('nrchkb.read'),
+            (req: express.Request, res: express.Response) => {
+                res.json(catalogue(String(req.query.service ?? '')))
+            }
+        )
         // Retrieve Service Types
         RED.httpAdmin.get(
             '/nrchkb/service/types',
@@ -544,7 +552,7 @@ const buildAPI = (RED: NodeAPI) => {
                 }
 
                 if (!node.published) {
-                    res.status(409).json({
+                    res.json({
                         bridgeName,
                         formattedPinCode,
                         paired,
@@ -822,6 +830,10 @@ const buildAPI = (RED: NodeAPI) => {
                                                         key
                                                     ]
                                                 )
+                                        serviceNode.bindState?.(
+                                            key,
+                                            characteristic
+                                        )
                                         serviceNode.supported.add(key)
                                         rebindCharacteristicListeners(
                                             characteristic,
@@ -913,6 +925,7 @@ const buildAPI = (RED: NodeAPI) => {
     }
 
     const init = () => {
+        registerCleanup(RED)
         _initServiceAPI()
         _initNRCHKBInfoAPI()
         _initAdvertiserRecommendationAPI()

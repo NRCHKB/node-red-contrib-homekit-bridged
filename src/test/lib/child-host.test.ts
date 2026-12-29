@@ -207,6 +207,40 @@ describe('isolated host processes with real HAP sockets', () => {
         }
     )
 
+    it.each(['restore', 'default', 'wait'])(
+        'honors %s when recovering a child with stale serialized values',
+        async (startup) => {
+            const f = await load('service2', false, (flow) => {
+                flow[0].characteristicProperties = JSON.stringify({
+                    On: { _nrchkb: { startup, defaultValue: false } },
+                })
+            })
+            const read = async () =>
+                (
+                    await http(
+                        f.host.childProcess.port,
+                        'GET',
+                        '/characteristics?id=' + f.id
+                    )
+                ).body.characteristics[0]
+            if (startup === 'wait') expect((await read()).status).toBe(-70402)
+            f.node.receive({ payload: { On: true } })
+            await vi.waitFor(async () => expect((await read()).value).toBe(1))
+            const pid = f.host.childProcess.pid
+            process.kill(pid, 'SIGKILL')
+            await vi.waitFor(
+                () => {
+                    expect(f.host.childProcess.pid).not.toBe(pid)
+                    expect(f.host.childProcess.port).toBeGreaterThan(0)
+                    expect(f.node.configured).toBe(true)
+                },
+                { timeout: 10000 }
+            )
+            if (startup === 'wait') expect((await read()).status).toBe(-70402)
+            else
+                expect((await read()).value).toBe(startup === 'restore' ? 1 : 0)
+        }
+    )
     it('keeps Service2 GET callback IDs and messages intact across IPC', async () => {
         const f = await load('service2', true)
         const response = await http(

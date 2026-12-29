@@ -16,6 +16,7 @@ import {
     type Envelope,
     type ServiceState,
 } from './protocol'
+import { valueStore } from './ValueStore'
 
 const MAX_BYTES = 1024 * 1024
 const MAX_MESSAGES = 1000
@@ -44,6 +45,7 @@ export class ChildHost {
     private queue: Envelope[] = []
     private queueBytes = 0
     private sendingBytes = 0
+    private generation = 0
     private sequence = 0
     private stopped = false
     private booted = false
@@ -68,6 +70,11 @@ export class ChildHost {
 
     registerService(node: HAPServiceNodeType, config: Definition['config']) {
         const definition = this.definition(config, node)
+        definition.generation = ++this.generation
+        definition.saved = valueStore(
+            this.RED,
+            definition.config.characteristicProperties?.includes('restore')
+        )?.get(node.id)
         this.services.set(node.id, { node, definition })
         node.hostNode = this.hostNode
         node.configured = false
@@ -84,20 +91,24 @@ export class ChildHost {
             }
         )
         node.on('close', (removed: boolean, done: () => void) => {
+            const store = valueStore(this.RED)
+            if (removed) store?.remove(node.id)
+            const complete = () =>
+                store ? void store.flush().then(done) : done()
             this.services.delete(node.id)
             this.states.delete(node.id)
             node.nodeStatusUtils.cleanup()
             if (!this.stopped && this.booted) {
                 this.rpc('remove', { id: node.id, removed }).then(
-                    () => done(),
+                    () => complete(),
                     (error) => {
                         node.warn(error.message)
-                        done()
+                        complete()
                     }
                 )
             } else {
                 if (!this.stopped) this.removedDuringBoot.set(node.id, removed)
-                done()
+                complete()
             }
         })
         node.status({
@@ -277,6 +288,7 @@ export class ChildHost {
             }),
             services: [...this.services.values()].map(
                 ({ definition, node }) => {
+                    definition.saved = valueStore(this.RED)?.get(node.id)
                     const setup = this.states.get(node.id)?.setupConfig
                     return setup
                         ? {
@@ -442,6 +454,15 @@ export class ChildHost {
     }
 
     private onMessage(message: Envelope) {
+        if (message.kind === 'characteristicState') {
+            const entry = this.services.get(message.id)
+            if (!entry || entry.definition.generation !== message.generation)
+                return
+            const store = valueStore(this.RED, true)!
+            store.apply(message.id, message.update)
+            if ('keys' in message.update) void store.flush()
+            return
+        }
         if (message.kind === 'reply') {
             const pending = this.pending.get(message.requestId!)
             if (!pending) return

@@ -772,9 +772,156 @@
         background: var(--nrchkb-info-bg);
         border-color: var(--nrchkb-info-border);
     }
+    .nrchkb-editor .nrchkb-values {
+        color: var(--red-ui-primary-text-color, #333);
+        font: 14px/1.35 Arial, sans-serif;
+        container-type: inline-size;
+    }
+    .nrchkb-editor .form-row.nv-row { display: block; margin-bottom: 8px }
+    .nrchkb-editor .nv-configured { font-weight: normal; color: var(--nrchkb-muted-text); margin-left: auto }
+    .nrchkb-editor .nrchkb-values .nv-line {
+        background: var(--nrchkb-section-header-bg);
+        border-radius: 8px;
+        padding: 3px;
+        gap: 2px;
+        margin-bottom: 6px;
+        flex-wrap: wrap;
+    }
+    .nrchkb-values .nv-line button.red-ui-button {
+        flex: 1 0 auto;
+        padding: 0 6px;
+        line-height: 26px;
+        height: 26px;
+        font-size: 13px;
+        border: none;
+        border-radius: 6px;
+        background: transparent;
+        color: inherit;
+    }
+    .nrchkb-editor .nrchkb-values .nv-line button.red-ui-button.selected {
+        color: var(--red-ui-primary-text-color, #333) !important;
+        background: var(--nrchkb-section-bg);
+        box-shadow: 0 1px 3px rgba(0,0,0,.14);
+        font-weight: 600;
+    }
+    .nrchkb-values .nv-line button:disabled { opacity: .5 }
+    .nrchkb-values .nv-unused > summary { cursor: pointer; color: var(--nrchkb-muted-text); padding: 6px 0 }
+    .nrchkb-values .nv-simple { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 13px }
+    .nrchkb-values .nv-simple label.nrchkb-checkbox-label { flex: 1 1 122px; min-width: 0; overflow-wrap: anywhere; white-space: normal }
+    .nrchkb-values .nv-simple > select,
+    .nrchkb-values .nv-values > :is(input,select) { width: 166px; max-width: 100%; font-size: 13px; height: 28px; border-radius: 6px; padding: 2px 5px; margin: 0 }
+    .nrchkb-values .nv-simple > select { margin-left: auto; order: 1 }
+    .nrchkb-values .nv-simple button.nv-settings { text-decoration: none; padding: 0 4px; font-size: 14px }
+    .nrchkb-values .nv-simple + .nv-values > input { border: 1px solid var(--nrchkb-section-border); background: var(--nrchkb-section-bg); color: inherit }
+    .nrchkb-values .nv-simple small { color: var(--nrchkb-muted-text); white-space: normal }
+    .nrchkb-values [role=status] button.nv-link { white-space: normal; height: auto; overflow-wrap: anywhere; max-width: 100% }
+    .nrchkb-values :is(.nv-line,.nv-heading,.nv-actions,.nv-picker,.nv-control,.nv-values) {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+    }
+    .nrchkb-values :is(.nv-heading,.nv-picker,.nv-control,.nv-slot,.nv-values) > *,
+    .nrchkb-values .red-ui-typedInput-type-label {
+        min-width: 0;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        overflow: hidden;
+    }
+    .nrchkb-editor .nrchkb-values button:focus-visible,
+    .nrchkb-editor .nrchkb-values :is(select,input):focus-visible {
+        outline: 2px solid var(--nrchkb-focus-ring);
+        outline-offset: -2px;
+    }
+    .nrchkb-values .nv-picker { margin: 8px 0; gap: 4px; flex-wrap: wrap }
+    .nrchkb-values .nv-picker > input[type=search] { order: 1; flex: 1 0 100%; width: 100% }
+    .nrchkb-values .nv-picker > select { height: 30px; width: 0; flex: 1 1 0; font-size: 13px; padding: 2px 4px }
+    .nrchkb-values .nv-picker > select:last-child { flex: 0 1 102px }
+    .nrchkb-values .nv-picker > button { padding: 0; width: 30px; height: 30px; line-height: 26px; font-size: 20px; flex: none }
+    .nrchkb-values .nv-picker button:disabled { opacity: .55 }
+    .nrchkb-values .nv-actions { justify-content: flex-end; gap: 12px; margin-bottom: 4px }
+    .nrchkb-values .nv-block { border-top: 1px solid var(--nrchkb-section-border); padding: 5px 0 }
+    .nrchkb-values .nv-heading { min-height: 32px; gap: 5px; position: relative; padding-right: 28px }
+    .nrchkb-values .nv-heading .nv-remove { position: absolute; right: 0; top: 2px; width: 24px }
+    .nrchkb-values .nv-heading .nv-start.nv-default { flex-basis: 122px; min-width: 112px }
+    .nrchkb-values .nv-heading .nv-title,
+    .nrchkb-values button.nv-link,
+    .nrchkb-values .nv-heading button.nv-remove {
+        background: transparent;
+        border: 0;
+        color: inherit;
+        padding: 2px 4px;
+        line-height: 24px;
+        height: 28px;
+        text-align: left;
+    }
+    .nrchkb-values .nv-heading .nv-title { font-weight: 600; font-size: 14px; flex: 0 1 auto; min-width: 40px }
+    .nrchkb-values .nv-heading .nv-title:hover, .nrchkb-values button.nv-link:hover { text-decoration: underline }
+    .nrchkb-values .nv-heading button.nv-remove { font-size: 18px; flex: 0 0 24px; text-align: center }
+    .nrchkb-values .nv-group { color: var(--nrchkb-muted-text); font-size: 12px; flex: 1 2 auto }
+    .nrchkb-values .nv-start { flex: 0 1 100px; min-width: 74px }
+    .nrchkb-values .nv-start:empty,.nrchkb-values .nv-values:empty { display: none }
+    .nrchkb-values .nv-field { min-width: 0; width: 100% }
+    .nrchkb-values .nv-field small { display: none }
+    .nrchkb-values .nv-start .red-ui-typedInput-container { height: 28px; border-radius: 6px }
+    .nrchkb-values .nv-start:not(.nv-env) .red-ui-typedInput-type-select { width: 100% !important }
+    .nrchkb-values .nv-start .red-ui-typedInput-type-select { max-width: 100%; line-height: 24px }
+    .nrchkb-values .red-ui-typedInput-container.red-ui-typedInput-focus:not(.input-error) {
+        box-shadow: inset 0 0 0 1px var(--nrchkb-focus-ring);
+        border-color: var(--nrchkb-focus-ring);
+    }
+    .nrchkb-values .nv-start .red-ui-typedInput-type-label { display: inline-block; max-width: calc(100% - 14px); vertical-align: middle }
+    .nrchkb-values .nv-active .red-ui-typedInput-type-select,
+    .nrchkb-values .nv-count {
+        color: var(--red-ui-primary-text-color,#333);
+        background: color-mix(in srgb, var(--nrchkb-focus-ring) 10%, var(--nrchkb-section-bg));
+    }
+    .nrchkb-values .nv-count, .nrchkb-values .nv-badge { border-radius: 5px; font-size: 12px; padding: 3px 5px; flex: 0 1 auto }
+    .nrchkb-values .nv-values { justify-content: flex-end; margin-top: 3px }
+    .nrchkb-values .nv-values .nv-field { display: grid; grid-template-columns: auto minmax(0, 170px); gap: 8px; align-items: center; width: auto }
+    .nrchkb-values .nv-values small { display: block; font-size: 13px }
+    .nrchkb-values button.nv-link { flex: none; font-size: 12px; color: inherit; text-decoration: underline; text-underline-offset: 3px; height: 24px; line-height: 20px }
+    .nrchkb-values .nv-details { margin: 4px 0; border-radius: 5px; padding: 6px 8px; background: var(--nrchkb-section-header-bg) }
+    .nrchkb-values .nv-slot { display: grid; grid-template-columns: minmax(84px, 31%) minmax(0, 1fr); align-items: center; gap: 5px; font-size: 13px; padding: 2px 0 }
+    .nrchkb-values .nv-slot > .nv-control { overflow: visible }
+    .nrchkb-values .nv-control .nv-field { flex: 1 1 0 }
+    .nrchkb-values .nv-control button.nv-inherit { width: 100%; text-align: left; background: transparent; border: 1px solid transparent; color: var(--nrchkb-muted-text); line-height: 24px; padding: 0 6px; height: 26px }
+    .nrchkb-values .nv-control button.nv-inherit:hover { background: var(--nrchkb-section-bg); border-color: var(--nrchkb-section-border) }
+    .nrchkb-values .nv-range,.nrchkb-values .nv-note,.nrchkb-values [role=status]:not(:empty) { font-size: 12px; color: var(--nrchkb-muted-text); margin: 5px 0; white-space: normal; overflow-wrap: anywhere }
+    .nrchkb-values .nv-warning:not(:empty), .nrchkb-values .nv-badge { font-size: 12px; border-left: 3px solid var(--nrchkb-warning-border); padding-left: 5px; background: var(--nrchkb-warning-bg); color: var(--nrchkb-warning-text) }
+    .nrchkb-values .nv-invalid .red-ui-typedInput-container, .nrchkb-values .nv-error { border: 1px solid var(--red-ui-form-input-error-border-color,#b22) }
+    .nrchkb-values .nv-heading .nv-start.nv-env { flex-basis: 135px }
+    .nrchkb-values .nv-heading .nv-add-fallback { padding: 0 3px; font-size: 13px; max-width: 90px; flex-shrink: 1 }
+    @container (max-width: 480px) {
+        .nrchkb-values .nv-heading { gap: 4px }
+        .nrchkb-values .nv-group { min-width: 54px; flex-basis: 85px }
+        .nrchkb-values .nv-heading .nv-start { flex-basis: 90px }
+        .nrchkb-values .nv-count, .nrchkb-values .nv-badge { flex-shrink: 0 }
+    }
+    @container (max-width: 380px) {
+        .nrchkb-values .nv-heading .nv-start { flex-basis: 78px }
+        .nrchkb-values .nv-heading .nv-title { padding-inline: 2px }
+        .nrchkb-values .nv-count, .nrchkb-values .nv-badge { font-size: 0 }
+        .nrchkb-values .nv-count::after { content: "✎ " attr(data-total); font-size: 12px }
+        .nrchkb-values .nv-badge::after { content: "⚠"; font-size: 13px }
+        .nrchkb-values .nv-picker > select:last-child { flex-basis: 94px }
+    }
+    @container (max-width: 290px) {
+        .nrchkb-values .nv-heading { flex-wrap: wrap }
+        .nrchkb-values .nv-slot { grid-template-columns: minmax(0,1fr) }
+    }
 </style>
 
 <script type="text/javascript">
+    globalThis.nrchkbMountValues = function (input) {
+        input.closest('.form-row').addClass('nv-row')
+        const start = () => {
+            if (input[0].isConnected) window.nrchkbValues.mount(input, (key, fallback) => nrchkbText('values.'+key, fallback))
+        }
+        if (window.nrchkbValues) start()
+        else $.getScript('resources/node-red-contrib-homekit-bridged/characteristics.js').done(start)
+    }
+
     const nrchkbText = function (key, fallback, namespace) {
         const namespaces = namespace
             ? [namespace]
@@ -1929,7 +2076,9 @@
 
         const findSidebarCard = function (hostId) {
             return sidebarList.children('.nrchkb-sidebar-pairing-card').filter(function () {
-                return $(this).attr('data-host-id') === hostId
+                const card = $(this)
+                // A pending slideUp callback will remove this element even if the host republishes.
+                return card.attr('data-host-id') === hostId && !card.data('nrchkbRemoving')
             })
         }
 

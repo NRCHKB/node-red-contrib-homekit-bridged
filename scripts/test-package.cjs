@@ -9,7 +9,10 @@ const root = path.resolve(__dirname, '..')
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'nrchkb-package-'))
 const npm = process.env.npm_execpath
 assert.ok(npm, 'Run with npm run test:package')
-/** @param {string[]} args @param {string} cwd */
+/**
+ * @param {string[]} args
+ * @param {string} cwd
+ */
 const runNpm = (args, cwd) =>
     execFileSync(process.execPath, [npm, ...args], {
         cwd,
@@ -72,6 +75,16 @@ try {
         assert.ok(
             fs.existsSync(path.join(packageRoot, entry)),
             `Missing plugin: ${entry}`
+        )
+    }
+    for (const asset of [
+        'resources/characteristics.js',
+        'docs/characteristic-state.md',
+        'examples/switch/02 - Characteristic Startup.json',
+    ]) {
+        assert.ok(
+            fs.existsSync(path.join(packageRoot, asset)),
+            'Missing ' + asset
         )
     }
     // Only the flow configuration comes from the repository. All runtime code,

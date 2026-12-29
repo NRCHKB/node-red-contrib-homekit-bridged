@@ -265,13 +265,17 @@
         </details>
 
         <details class="nrchkb-section">
-            <summary><i class="fa fa-sliders"></i> <span data-i18n="service.service.advancedBehavior">Advanced Behavior</span></summary>
+            <summary><i class="fa fa-list-alt"></i> <span data-i18n="service.service.characteristicProperties">Characteristic Properties</span> <small class="nv-configured"></small></summary>
             <div class="nrchkb-section-body">
                 <div class="form-row">
-                    <label for="node-input-characteristicProperties"><i class="fa fa-list-alt"></i> <span data-i18n="service.service.characteristicProperties">Characteristic Properties</span></label>
-                    <input type="text" id="node-input-characteristicProperties">
+                    <textarea rows="6" spellcheck="false" aria-label="Characteristic Properties" id="node-input-characteristicProperties" style="width:100%;font-family:monospace"></textarea>
                 </div>
+            </div>
+        </details>
 
+        <details class="nrchkb-section">
+            <summary><i class="fa fa-sliders"></i> <span data-i18n="service.service.advancedBehavior">Advanced Behavior</span></summary>
+            <div class="nrchkb-section-body">
                 <div class="form-row nrchkb-checkbox-row">
                     <label class="nrchkb-checkbox-label" for="node-input-waitForSetupMsg">
                         <input type="checkbox" id="node-input-waitForSetupMsg">
@@ -317,7 +321,10 @@ Send a `msg.payload` object whose keys are HomeKit characteristic names.
 > [!CAUTION]
 > **Wait for Setup message** delays service setup until the node receives the required setup payload. The service will not be published until that message arrives.
 
-- **Characteristic Properties**: JSON object that overrides HAP characteristic metadata such as `minValue`, `maxValue`, or `minStep`.
+- **Characteristic Properties** supports Basic controls and Advanced JSON. Expand a row to override HAP properties. Choose Inherited to edit a property and Reset to clear an override.
+- **Normal** keeps current behavior. **Default** sets a startup value. **Restore** saves the last accepted value and uses the optional default when no valid record exists. Disabling Restore discards the record.
+- **Wait** fails reads until a valid Node-RED input arrives. HomeKit writes still reach the flow.
+- Startup values do not issue commands or confirm physical state. Restore stores plain JSON on disk. Avoid sensitive values and event data.
 - **Camera Configuration**: Shown for camera services and describes FFmpeg streaming and snapshot settings.
 </script>
 
@@ -493,7 +500,8 @@ Send a `msg.payload` object whose keys are HomeKit characteristic names.
                     }
 
                     try {
-                        JSON.parse(value)
+                        if(window.nrchkbValues)return window.nrchkbValues.validJSON(value)
+                        JSON.parse(value.replace(/"(?:\\.|[^"\\])*"|\$\{([^{}]+)\}/g,(match,name)=>name===undefined?match:'0'))
                     } catch (_) {
                         return false
                     }
@@ -828,10 +836,7 @@ Send a `msg.payload` object whose keys are HomeKit characteristic names.
                 })
                 .change()
 
-            $('#node-input-characteristicProperties').typedInput({
-                type: 'json',
-                types: ['json'],
-            })
+            globalThis.nrchkbMountValues($('#node-input-characteristicProperties'))
 
             const selectParentService = $('#node-input-parentService')
 

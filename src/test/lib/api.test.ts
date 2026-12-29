@@ -565,7 +565,9 @@ describe('api', () => {
                 routeRequest('bridge1')
             )
 
-            expect(response.statusCode).toBe(409)
+            expect(response.statusCode).toBeUndefined()
+            expect(response.body).not.toHaveProperty('qrCodeDataUrl')
+            expect(response.body).not.toHaveProperty('setupUri')
             expect(response.body).toMatchObject({
                 paired: false,
                 published: false,

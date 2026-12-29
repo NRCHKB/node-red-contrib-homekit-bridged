@@ -13,6 +13,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.0] - Unreleased
+
+### Added
+
+- Configure startup for each characteristic in Service and Service 2. Keep normal behavior, set an initial value, restore the last saved value with an optional fallback, or wait for fresh Node-RED input before HomeKit reads succeed ([#53](https://github.com/NRCHKB/node-red-contrib-homekit-bridged/issues/53)).
+- Open [Characteristic Properties](docs/characteristic-state.md) in Basic for a service checklist, Advanced for HAP overrides or Manual for JSON with clickable diagnostics. Both visual views show required characteristics automatically. Advanced warns before adding characteristics the service may not support.
+- Try the [Characteristic Startup example](examples/switch/02%20-%20Characteristic%20Startup.json) to compare a switch, a dimmable lamp and a temperature sensor after a restart.
+
+### Fixed
+
+- Keep the HomeKit Pairing sidebar QR card visible when a bridge changes publication state, and return unpublished pairing state without an HTTP 409 response.
+
 ## [2.1.0] - 2026-12-28
 
 ### Added
