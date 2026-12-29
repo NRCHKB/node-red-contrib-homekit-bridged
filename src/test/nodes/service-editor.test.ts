@@ -4,6 +4,7 @@ import vm from 'node:vm'
 import { describe, expect, it } from 'vitest'
 
 type RegisteredNode = {
+    oneditprepare: (this: Record<string, unknown>) => void
     oneditsave: (this: Record<string, unknown>) => boolean | void
 }
 
@@ -25,12 +26,23 @@ const loadEditorDefinition = (filename: string, nodeType: string) => {
         addClass: () => jqueryStub(selector),
         attr: (name: string) => editorValues[selector]?.attr?.[name],
         hide: () => jqueryStub(selector),
-        remove: () => jqueryStub(selector),
+        remove: () => {
+            delete editorValues[selector]
+            return jqueryStub(selector)
+        },
+        appendTo: () => jqueryStub(selector),
+        change: () => jqueryStub(selector),
+        each: () => jqueryStub(selector),
+        empty: () => jqueryStub(selector),
+        filter: () => jqueryStub(selector),
+        find: () => jqueryStub(selector),
+        on: () => jqueryStub(selector),
+        text: () => jqueryStub(selector),
         val: (value?: string) => {
             if (value !== undefined) {
                 editorValues[selector] = {
                     ...(editorValues[selector] ?? {}),
-                    val: value,
+                    val: String(value),
                 }
                 return jqueryStub(selector)
             }
@@ -40,9 +52,18 @@ const loadEditorDefinition = (filename: string, nodeType: string) => {
     })
 
     const context = vm.createContext({
-        $: jqueryStub,
+        structuredClone,
+        $: Object.assign(jqueryStub, { getJSON: () => undefined }),
+        document: { getElementById: () => null },
+        appendNRCHKBLogLevelRow: () => undefined,
+        nrchkbMountValues: () => undefined,
+        nrchkbText: (key: string) => key,
+        serviceTypes: {},
+        sortSelectOptionsByLabel: () => undefined,
         RED: {
             nodes: {
+                filterNodes: () => [],
+                subflow: () => undefined,
                 getType: (type: string) => registeredNodes[type],
                 registerType: (type: string, definition: RegisteredNode) => {
                     registeredNodes[type] = definition
@@ -80,6 +101,76 @@ const loadEditorDefinition = (filename: string, nodeType: string) => {
 }
 
 describe('service node editor', () => {
+    it('keeps an imported Service 2 switch unchanged on open and Done', () => {
+        const { definition, setEditorValues, getEditorValue } =
+            loadEditorDefinition(
+                'build/nodes/service2.html',
+                'homekit-service2'
+            )
+        const node = {
+            isParent: true,
+            bridge: 'old-bridge',
+            accessoryId: '',
+            parentService: '',
+            serviceName: 'Switch',
+            outputMode: 'legacy',
+            outputs: 2,
+        }
+        const before = structuredClone(node)
+        const slots = Array.from({ length: 8 }, (_, i) => 'plugin' + (i + 1))
+        setEditorValues({
+            '#node-input-serviceName option:selected': { val: 'Switch' },
+            '#node-input-outputMode': { val: 'legacy' },
+            ...Object.fromEntries(
+                slots.map((slot) => ['#node-input-' + slot, { val: '' }])
+            ),
+        })
+        definition.oneditprepare.call(node)
+        expect(node).toStrictEqual(before)
+        definition.oneditsave.call(node)
+        // Node-RED applies matching inputs after oneditsave.
+        for (const key of ['plugins', ...slots]) {
+            const value = getEditorValue('#node-input-' + key)
+            if (value != null) Object.assign(node, { [key]: value })
+        }
+        expect(node).toStrictEqual(before)
+    })
+
+    it('saves host changes and leaves plugin edits for Node-RED to apply', () => {
+        const { definition, setEditorValues, getEditorValue } =
+            loadEditorDefinition(
+                'build/nodes/service2.html',
+                'homekit-service2'
+            )
+        const node = {
+            bridge: 'old-bridge',
+            serviceName: 'Switch',
+            plugin1: 'old-instance',
+            plugins: [{ id: 'old-plugin' }],
+        }
+        setEditorValues({
+            '#node-config-input-isParent': { val: 'true' },
+            '#node-config-input-hostType': { val: '1' },
+            '#node-input-serviceName option:selected': { val: 'Camera' },
+            '#node-input-outputMode': { val: 'legacy' },
+            '#node-input-plugins': { val: '[]' },
+            '#node-input-plugin1': { val: '_ADD_' },
+            '#node-input-plugin2': { val: 'new-instance' },
+        })
+        definition.oneditsave.call(node)
+        expect(node).toMatchObject({
+            bridge: '',
+            hostType: '1',
+            serviceName: 'Camera',
+            outputs: 3,
+            pluginSetupComplete: true,
+            plugin1: 'old-instance',
+        })
+        expect(getEditorValue('#node-input-plugins')).toBe('[]')
+        expect(getEditorValue('#node-input-plugin1')).toBe('')
+        expect(getEditorValue('#node-input-plugin2')).toBe('new-instance')
+    })
+
     it.each([
         ['build/nodes/service.html', 'homekit-service'],
         ['build/nodes/service2.html', 'homekit-service2'],

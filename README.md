@@ -84,6 +84,8 @@ Lighting, cameras and a full redeploy on your installation. See the
 
 [**Example flows**](https://nrchkb.github.io/wiki/examples/) For a quick start, we recommend checking out the flows which are included with the plugin, they can be imported using the Node-RED hamburger menu after install.
 
+The bundled examples use Service 2 with a single Events output. Check `msg.hap.event.name` to distinguish `get`, `set` and `change` events. **Replace the public example PIN with a unique PIN on each new bridge before deploying.** Keep an existing paired bridge's PIN unchanged.
+
 [**Documentation home page**](https://nrchkb.github.io/wiki/introduction/quick-start/) For more instructions, information about how things work, and detailed examples (including various real life examples from the community).
 
 [**Discord**](https://discord.gg/uvYac5u) Again, one of us is on Discord every day, always ready to help!

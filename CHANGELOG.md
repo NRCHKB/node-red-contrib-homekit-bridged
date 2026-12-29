@@ -21,9 +21,22 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Open [Characteristic Properties](docs/characteristic-state.md) in Basic for a service checklist, Advanced for HAP overrides or Manual for JSON with clickable diagnostics. Both visual views show required characteristics automatically. Advanced warns before adding characteristics the service may not support.
 - Try the [Characteristic Startup example](examples/switch/02%20-%20Characteristic%20Startup.json) to compare a switch, a dimmable lamp and a temperature sensor after a restart.
 
+### Changed
+
+- All 13 bundled examples now use Service 2 with a single Events output. Use `msg.hap.event.name` to distinguish `get`, `set` and `change` events. The air purifier example responds only to `set` commands for `Active`.
+- HomeKit nodes now provide default tips through the node definition. Node-RED 5.0.1 and later show these tips in the Information popup when the description is empty. On 5.0.0, the icon appears only for saved descriptions.
+
 ### Fixed
 
+- Opening or importing a flow no longer writes help text into HomeKit node descriptions. This prevents unrelated **Modified Nodes** deploys from restarting bridges and resetting characteristic values. Previously saved descriptions stay intact. Thanks @S474N for reporting [#591](https://github.com/NRCHKB/node-red-contrib-homekit-bridged/issues/591).
+- Opening Service 2 no longer changes live plugin settings. Clicking **Done** without edits preserves omitted bridge and plugin fields on imported switches.
+- Preserve correctly formatted legacy PINs when importing or editing bridges and standalone accessories. The editor still rejects restricted PINs entered as new values.
+- All example bridges now include valid `xxxx-xxxx` sample PINs, including the previously empty PIN in Characteristic Startup. Replace public sample PINs with unique PINs before deploying new bridges.
 - Keep the HomeKit Pairing sidebar QR card visible when a bridge changes publication state, and return unpublished pairing state without an HTTP 409 response.
+
+### Testing
+
+- Added regression tests for editor changes on load, import and save, legacy PIN validation and plugin edits. The test suite also checks wiring and initializes all 30 HomeKit services across the bundled examples with network publication disabled.
 
 ## [2.1.0] - 2026-12-28
 

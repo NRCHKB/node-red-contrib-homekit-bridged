@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
     Accessory,
     Bridge,
@@ -117,6 +119,36 @@ describe('Service2 Node', () => {
         await helper.unload()
         vi.restoreAllMocks()
         vi.unstubAllEnvs()
+    })
+
+    const examples = readdirSync('examples', {
+        recursive: true,
+        encoding: 'utf8',
+    }).filter((file) => file.endsWith('.json'))
+    it.each(examples)('initializes the HomeKit nodes in %s', async (file) => {
+        const flow: (TestFlowNode & { pinCode?: string })[] = JSON.parse(
+            readFileSync(join('examples', file), 'utf8')
+        )
+        const nodes = flow.filter((n) => n.type.startsWith('homekit-'))
+        const services = nodes.filter((n) => n.type === 'homekit-service2')
+        expect(services.length).toBeGreaterThan(0)
+        expect(nodes).toHaveLength(services.length + 1)
+        const bridge = nodes.find((n) => n.type === 'homekit-bridge')
+        expect(bridge?.pinCode).toMatch(/^\d{4}-\d{4}$/)
+        for (const service of services) {
+            expect(service.outputMode).toBe('events')
+            expect(service.wires).toHaveLength(1)
+            for (const target of service.wires?.flat() ?? []) {
+                expect(flow.some((n) => n.id === target)).toBe(true)
+            }
+        }
+        await helper.load(
+            [nrchkb, homekitBridgeNode, homekitService2Node],
+            nodes
+        )
+        for (const service of services) {
+            await waitForService(getServiceNode(service.id))
+        }
     })
 
     describeCommonSwitchServiceBehavior({

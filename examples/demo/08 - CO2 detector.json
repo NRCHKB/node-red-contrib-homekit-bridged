@@ -29,47 +29,45 @@
     },
     {
         "id": "88892b4.8a61bd8",
-        "type": "homekit-service",
+        "type": "homekit-service2",
         "z": "60b06629.a2ebd",
         "g": "ab48426e.25466",
         "isParent": true,
+        "hostType": "0",
         "bridge": "409001a1.3e7a78",
+        "accessoryId": "",
         "parentService": "",
         "name": "CO2 Sensor",
         "serviceName": "CarbonDioxideSensor",
         "topic": "",
         "filter": false,
+        "logLevel": "inherit",
         "manufacturer": "Default Manufacturer",
         "model": "Carbon",
         "serialNo": "Default Serial Number",
         "firmwareRev": "22",
         "hardwareRev": "11",
-        "cameraConfigVideoProcessor": "",
-        "cameraConfigSource": "",
-        "cameraConfigStillImageSource": "",
-        "cameraConfigMaxStreams": "",
-        "cameraConfigMaxWidth": "",
-        "cameraConfigMaxHeight": "",
-        "cameraConfigMaxFPS": "",
-        "cameraConfigMaxBitrate": "",
-        "cameraConfigVideoCodec": "",
-        "cameraConfigAudioCodec": "",
-        "cameraConfigAudio": false,
-        "cameraConfigPacketSize": "",
-        "cameraConfigVerticalFlip": false,
-        "cameraConfigHorizontalFlip": false,
-        "cameraConfigMapVideo": "",
-        "cameraConfigMapAudio": "",
-        "cameraConfigVideoFilter": "",
-        "cameraConfigAdditionalCommandLine": "",
-        "cameraConfigDebug": false,
-        "cameraConfigSnapshotOutput": "disabled",
-        "cameraConfigInterfaceName": "",
-        "characteristicProperties": "{\n    \"CarbonDioxideLevel\" : true,\n    \"CarbonDioxidePeakLevel\": true,\n    \"StatusActive\" : true\n}",
-        "outputs": 2,
+        "softwareRev": "1.0.0",
+        "characteristicProperties": "{\n    \"CarbonDioxideLevel\": true,\n    \"CarbonDioxidePeakLevel\": true,\n    \"StatusActive\": true\n}",
+        "waitForSetupMsg": false,
+        "outputMode": "events",
+        "useEventCallback": false,
+        "plugins": [],
+        "plugin1": "",
+        "plugin2": "",
+        "plugin3": "",
+        "plugin4": "",
+        "plugin5": "",
+        "plugin6": "",
+        "plugin7": "",
+        "plugin8": "",
+        "pluginSetupComplete": true,
+        "outputs": 1,
+        "adaptiveLightingOptionsEnable": false,
+        "adaptiveLightingOptionsCustomTemperatureAdjustment": "",
         "x": 670,
         "y": 880,
-        "wires": [[], []]
+        "wires": [[]]
     },
     {
         "id": "3611c654.8a42f2",
@@ -84,7 +82,9 @@
         "finalize": "",
         "x": 400,
         "y": 880,
-        "wires": [["88892b4.8a61bd8"]]
+        "wires": [["88892b4.8a61bd8"]],
+        "timeout": 0,
+        "libs": []
     },
     {
         "id": "62cafcb0.8ade9c",
@@ -95,13 +95,18 @@
         "repeat": "",
         "crontab": "",
         "once": false,
-        "onceDelay": 0.1,
+        "onceDelay": "0.1",
         "topic": "",
         "payload": "{\"StatusActive\":true}",
         "payloadType": "json",
         "x": 470,
         "y": 920,
-        "wires": [["88892b4.8a61bd8"]]
+        "wires": [["88892b4.8a61bd8"]],
+        "props": [
+            {
+                "p": "payload"
+            }
+        ]
     },
     {
         "id": "a0171cdb.f209b",
@@ -112,13 +117,18 @@
         "repeat": "",
         "crontab": "",
         "once": false,
-        "onceDelay": 0.1,
+        "onceDelay": "0.1",
         "topic": "",
         "payload": "{\"StatusActive\":false}",
         "payloadType": "json",
         "x": 470,
         "y": 960,
-        "wires": [["88892b4.8a61bd8"]]
+        "wires": [["88892b4.8a61bd8"]],
+        "props": [
+            {
+                "p": "payload"
+            }
+        ]
     },
     {
         "id": "6f7de764.a6a688",
@@ -129,13 +139,18 @@
         "repeat": "",
         "crontab": "",
         "once": false,
-        "onceDelay": 0.1,
+        "onceDelay": "0.1",
         "topic": "",
         "payload": "{\"CarbonDioxideLevel\":\"NO_RESPONSE\"}",
         "payloadType": "json",
         "x": 440,
         "y": 1000,
-        "wires": [["88892b4.8a61bd8"]]
+        "wires": [["88892b4.8a61bd8"]],
+        "props": [
+            {
+                "p": "payload"
+            }
+        ]
     },
     {
         "id": "8758b463.afb0f",
@@ -151,7 +166,7 @@
         "repeat": "",
         "crontab": "",
         "once": false,
-        "onceDelay": 0.1,
+        "onceDelay": "0.1",
         "topic": "",
         "payload": "0",
         "payloadType": "num",
@@ -173,7 +188,7 @@
         "repeat": "",
         "crontab": "",
         "once": false,
-        "onceDelay": 0.1,
+        "onceDelay": "0.1",
         "topic": "",
         "payload": "Safe",
         "payloadType": "str",
@@ -195,7 +210,7 @@
         "repeat": "",
         "crontab": "",
         "once": false,
-        "onceDelay": 0.1,
+        "onceDelay": "0.1",
         "topic": "",
         "payload": "Danger",
         "payloadType": "str",
@@ -206,22 +221,22 @@
     {
         "id": "409001a1.3e7a78",
         "type": "homekit-bridge",
-        "z": "",
+        "separateProcess": false,
         "bridgeName": "Demo 1",
-        "pinCode": "153-10-538",
+        "hostType": 0,
+        "pinCode": "1729-8525",
         "port": "",
+        "advertiser": "bonjour-hap",
         "allowInsecureRequest": false,
         "manufacturer": "NRCHKB",
         "model": "Demo",
         "serialNo": "1.1.2",
-        "customMdnsConfig": false,
-        "mdnsMulticast": true,
-        "mdnsInterface": "",
-        "mdnsPort": "",
-        "mdnsIp": "",
-        "mdnsTtl": "",
-        "mdnsLoopback": true,
-        "mdnsReuseAddr": true,
-        "allowMessagePassthrough": true
+        "firmwareRev": "1.0.0",
+        "hardwareRev": "1.0.0",
+        "softwareRev": "1.0.0",
+        "bind": "",
+        "bindType": "str",
+        "allowMessagePassthrough": true,
+        "logLevel": "inherit"
     }
 ]

@@ -3,8 +3,9 @@
         "id": "4abe270ae110ab02",
         "type": "tab",
         "label": "Characteristic startup",
-        "info": "Configure a unique bridge PIN before deploying. Inject values, restart Node-RED and compare the startup policies.",
-        "disabled": false
+        "info": "Replace the public example PIN with a unique bridge PIN before deploying. Inject values, restart Node-RED and compare the startup policies.",
+        "disabled": false,
+        "env": []
     },
     {
         "id": "c37ab21e09821000",
@@ -19,7 +20,7 @@
         "repeat": "",
         "crontab": "",
         "once": false,
-        "onceDelay": "",
+        "onceDelay": "0.1",
         "topic": "",
         "payload": "{\"On\":true}",
         "payloadType": "json",
@@ -51,7 +52,7 @@
         "waitForSetupMsg": false,
         "outputMode": "events",
         "useEventCallback": false,
-        "plugins": "[]",
+        "plugins": [],
         "plugin1": "",
         "plugin2": "",
         "plugin3": "",
@@ -66,8 +67,7 @@
         "adaptiveLightingOptionsCustomTemperatureAdjustment": "",
         "x": 430,
         "y": 80,
-        "wires": [[]],
-        "info": "# HomeKit Service 2\n\n> [!IMPORTANT]\n> Send characteristic updates as `msg.payload` keys using HomeKit characteristic names, for example `{\"On\": true}`.\n\n> [!NOTE]\n> Use the node Help sidebar for the full characteristic, plugin, and migration reference."
+        "wires": [[]]
     },
     {
         "id": "c37ab21e09821001",
@@ -82,7 +82,7 @@
         "repeat": "",
         "crontab": "",
         "once": false,
-        "onceDelay": "",
+        "onceDelay": "0.1",
         "topic": "",
         "payload": "{\"On\":true,\"Brightness\":42}",
         "payloadType": "json",
@@ -114,7 +114,7 @@
         "waitForSetupMsg": false,
         "outputMode": "events",
         "useEventCallback": false,
-        "plugins": "[]",
+        "plugins": [],
         "plugin1": "",
         "plugin2": "",
         "plugin3": "",
@@ -129,8 +129,7 @@
         "adaptiveLightingOptionsCustomTemperatureAdjustment": "",
         "x": 430,
         "y": 160,
-        "wires": [[]],
-        "info": "# HomeKit Service 2\n\n> [!IMPORTANT]\n> Send characteristic updates as `msg.payload` keys using HomeKit characteristic names, for example `{\"On\": true}`.\n\n> [!NOTE]\n> Use the node Help sidebar for the full characteristic, plugin, and migration reference."
+        "wires": [[]]
     },
     {
         "id": "c37ab21e09821002",
@@ -145,7 +144,7 @@
         "repeat": "",
         "crontab": "",
         "once": false,
-        "onceDelay": "",
+        "onceDelay": "0.1",
         "topic": "",
         "payload": "{\"CurrentTemperature\":21.5}",
         "payloadType": "json",
@@ -177,7 +176,7 @@
         "waitForSetupMsg": false,
         "outputMode": "events",
         "useEventCallback": false,
-        "plugins": "[]",
+        "plugins": [],
         "plugin1": "",
         "plugin2": "",
         "plugin3": "",
@@ -192,15 +191,17 @@
         "adaptiveLightingOptionsCustomTemperatureAdjustment": "",
         "x": 430,
         "y": 240,
-        "wires": [[]],
-        "info": "# HomeKit Service 2\n\n> [!IMPORTANT]\n> Send characteristic updates as `msg.payload` keys using HomeKit characteristic names, for example `{\"On\": true}`.\n\n> [!NOTE]\n> Use the node Help sidebar for the full characteristic, plugin, and migration reference."
+        "wires": [[]]
     },
     {
         "id": "ec821cf348871102",
         "type": "homekit-bridge",
+        "separateProcess": false,
         "bridgeName": "Startup examples",
-        "pinCode": "",
+        "hostType": 0,
+        "pinCode": "3569-2291",
         "port": "",
+        "advertiser": "ciao",
         "allowInsecureRequest": false,
         "manufacturer": "NRCHKB",
         "model": "Example",
@@ -208,15 +209,9 @@
         "firmwareRev": "1.0.0",
         "hardwareRev": "1.0.0",
         "softwareRev": "1.0.0",
-        "advertiser": "ciao",
-        "info": "# HomeKit Bridge\n\n> [!IMPORTANT]\n> Keep the bridge name, PIN, serial number, and model stable after pairing. HomeKit uses them as accessory identity.\n\n> [!WARNING]\n> Leave insecure requests disabled unless you are deliberately testing with a trusted local client."
-    },
-    {
-        "id": "c6f8aec8b009259e",
-        "type": "global-config",
-        "env": [],
-        "modules": {
-            "node-red-contrib-homekit-bridged": "2.2.0-dev.0"
-        }
+        "bind": "",
+        "bindType": "str",
+        "allowMessagePassthrough": true,
+        "logLevel": "inherit"
     }
 ]

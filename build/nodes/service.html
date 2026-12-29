@@ -330,6 +330,9 @@ Send a `msg.payload` object whose keys are HomeKit characteristic names.
 
 <script type="text/javascript">
     RED.nodes.registerType('homekit-service', {
+        info: function () {
+            return this.info ? '' : nrchkbDefaultNodeInfo['homekit-service']
+        },
         category: "Apple HomeKit",
         paletteLabel: 'service',
         nrchkbPreventNewInstances: true,
@@ -549,9 +552,6 @@ Send a `msg.payload` object whose keys are HomeKit characteristic names.
         },
         labelStyle: function () {
             return this.name ? 'node_label_italic' : ''
-        },
-        onadd: function () {
-            applyDefaultNodeDocumentation(this, 'homekit-service')
         },
         oneditprepare: function () {
             let node = this

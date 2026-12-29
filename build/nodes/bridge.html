@@ -204,6 +204,9 @@ Advertiser guide:
 
 <script type="text/javascript">
     RED.nodes.registerType('homekit-bridge', {
+        info: function () {
+            return this.info ? '' : nrchkbDefaultNodeInfo['homekit-bridge']
+        },
         category: 'config',
         defaults: {
             separateProcess: { value: false, required: false },
@@ -318,9 +321,6 @@ Advertiser guide:
         labelStyle: function () {
             return this.bridgeName ? 'node_label_italic' : ''
         },
-        onadd: function () {
-            applyDefaultNodeDocumentation(this, 'homekit-bridge')
-        },
         oneditprepare: function () {
             appendNRCHKBLogLevelRow(
                 '#node-config-input-logLevel-container',
@@ -348,7 +348,7 @@ Advertiser guide:
                 section.stop(true, true).fadeOut('fast')
             }
 
-            if (!validatePinCode(this.pinCode)) {
+            if (!validatePinCode.call(this, this.pinCode)) {
                 $('#node-config-input-pinCode').val(generatePinCode())
             }
 

@@ -55,6 +55,9 @@ Stores connection details for UniFi application integrations. Protect is support
 
 <script type="text/javascript">
     RED.nodes.registerType('homekit-unifi-controller', {
+        info: function () {
+            return this.info ? '' : nrchkbDefaultNodeInfo['homekit-unifi-controller']
+        },
         category: 'config',
         defaults: {
             name: {
@@ -89,9 +92,6 @@ Stores connection details for UniFi application integrations. Protect is support
         },
         label: function () {
             return this.name || this.address || nrchkbText('unifi.title', 'UniFi Controller')
-        },
-        onadd: function () {
-            applyDefaultNodeDocumentation(this, 'homekit-unifi-controller')
         },
         oneditprepare: function () {
             appendNRCHKBLogLevelRow(

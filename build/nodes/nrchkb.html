@@ -958,6 +958,9 @@
 
     const registerNRCHKBConfigNode = function () {
         RED.nodes.registerType('nrchkb', {
+            info: function () {
+                return this.info ? '' : nrchkbDefaultNodeInfo['nrchkb']
+            },
             category: 'Apple HomeKit',
             icon: 'nrchkb.png',
             inputs: 0,
@@ -976,9 +979,6 @@
             },
             labelStyle: function () {
                 return 'node_label_italic'
-            },
-            onadd: function () {
-                applyDefaultNodeDocumentation(this, 'nrchkb')
             },
             oneditsave: function () {
                 const self = this
@@ -1616,7 +1616,13 @@
             return false
         }
 
-        return !forbiddenPinCodes.includes(value.replaceAll('-', ''))
+        if (!forbiddenPinCodes.includes(value.replaceAll('-', ''))) {
+            return true
+        }
+
+        // Node-RED 5 stores each imported property as JSON in _config.
+        // Preserve an existing pairing code only while it remains unchanged.
+        return this?.pinCode === value && this._config?.pinCode === JSON.stringify(value)
     }
 
     // biome-ignore lint/correctness/noUnusedVariables: Shared editor helper consumed by node templates loaded after nrchkb.html.
@@ -1660,21 +1666,6 @@
         })
 
         select.val(value || 'inherit')
-    }
-
-    const nrchkbLegacyDefaultNodeInfo = {
-        'homekit-status': [
-            '# HomeKit Status',
-            '',
-            '> [!NOTE]',
-            '> Any input message reads the selected HomeKit service and emits a serialized service description.',
-        ].join('\n'),
-        nrchkb: [
-            '# NRCHKB Custom Characteristics',
-            '',
-            '> [!CAUTION]',
-            '> Custom characteristics should be used only when a standard HAP characteristic cannot represent the device state.',
-        ].join('\n'),
     }
 
     const nrchkbDefaultNodeInfo = {
@@ -1753,53 +1744,6 @@
             '',
             'Configure value format, permissions, unit, min/max range, step size, and valid values to match the data your flow sends. The runtime loads these definitions before services are built.',
         ].join('\n'),
-    }
-
-    const applyDefaultNodeDocumentation = function (node, type) {
-        if ((!node.info || node.info === nrchkbLegacyDefaultNodeInfo[type]) && nrchkbDefaultNodeInfo[type]) {
-            node.info = nrchkbDefaultNodeInfo[type]
-            node.dirty = true
-            return true
-        }
-
-        return false
-    }
-
-    const backfillDefaultNodeDocumentation = function (nodes) {
-        let changed = false
-        const applyToNode = function (node) {
-            if (node && applyDefaultNodeDocumentation(node, node.type)) {
-                changed = true
-            }
-        }
-
-        if (Array.isArray(nodes)) {
-            nodes.forEach(applyToNode)
-        } else if (nodes) {
-            applyToNode(nodes)
-        } else if (RED.nodes) {
-            RED.nodes.eachNode(applyToNode)
-
-            if (typeof RED.nodes.eachConfig === 'function') {
-                RED.nodes.eachConfig(applyToNode)
-            }
-        }
-
-        if (changed && RED.view && typeof RED.view.redraw === 'function') {
-            RED.view.redraw(true)
-        }
-    }
-
-    if (RED.events) {
-        RED.events.on('flows:loaded', function () {
-            setTimeout(backfillDefaultNodeDocumentation, 0)
-        })
-
-        RED.events.on('nodes:add', function (node) {
-            setTimeout(function () {
-                backfillDefaultNodeDocumentation(node)
-            }, 0)
-        })
     }
 
     window.NRCHKBPairingQR = (function () {

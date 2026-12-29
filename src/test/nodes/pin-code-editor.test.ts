@@ -43,12 +43,12 @@ describe('HomeKit editor PIN validation', () => {
     )
 })
 
-describe('HomeKit editor PIN auto-generation', () => {
+describe('HomeKit editor PIN compatibility', () => {
     it.each([
         ['build/nodes/bridge.html', 'homekit-bridge'],
         ['build/nodes/standalone.html', 'homekit-standalone'],
     ])(
-        'fills the %s input without mutating the node before Done',
+        'preserves imported PINs and generates missing ones in %s',
         (filename, nodeType) => {
             const nodeHtml = readFileSync(filename, 'utf8')
             const scripts = [
@@ -60,7 +60,10 @@ describe('HomeKit editor PIN auto-generation', () => {
                 .join('\n')
             const definitions: Record<
                 string,
-                { oneditprepare: (this: Record<string, unknown>) => void }
+                {
+                    defaults: { pinCode: { validate: typeof validate } }
+                    oneditprepare: (this: Record<string, unknown>) => void
+                }
             > = {}
             const values: Record<string, unknown> = {}
             const stub = (selector: string): Record<string, unknown> => ({
@@ -102,7 +105,6 @@ describe('HomeKit editor PIN auto-generation', () => {
                 accessoryCategories: {},
                 appendNRCHKBLogLevelRow: () => undefined,
                 applyAdvertiserRecommendation: () => undefined,
-                applyDefaultNodeDocumentation: () => undefined,
                 generatePinCode: () => '6861-0644',
                 hostNameValidator: () => true,
                 nrchkbVersion: 'test',
@@ -120,6 +122,33 @@ describe('HomeKit editor PIN auto-generation', () => {
 
             expect(values['#node-config-input-pinCode']).toBe('6861-0644')
             expect(node.pinCode).toBe('')
+
+            const check = definitions[nodeType].defaults.pinCode.validate
+            const selector = '#node-config-input-pinCode'
+            for (const pinCode of ['111-11-111', '1111-1111', '12345678']) {
+                // Node-RED serializes each original property in _config on import.
+                const imported = {
+                    ...node,
+                    pinCode,
+                    _config: { pinCode: JSON.stringify(pinCode) },
+                }
+                values[selector] = pinCode
+                expect(check.call(imported, pinCode)).toBe(true)
+                definitions[nodeType].oneditprepare.call(imported)
+                expect(values[selector]).toBe(pinCode)
+                expect(imported.pinCode).toBe(pinCode)
+                expect(check.call(imported, '222-22-222')).toBe(false)
+                expect(check.call(imported, '031-45-154')).toBe(true)
+                expect(check.call({ ...node, pinCode }, pinCode)).toBe(false)
+            }
+            for (const pinCode of ['', '111-111-11', 'bad']) {
+                const imported = {
+                    ...node,
+                    pinCode,
+                    _config: { pinCode: JSON.stringify(pinCode) },
+                }
+                expect(check.call(imported, pinCode)).toBe(false)
+            }
         }
     )
 })

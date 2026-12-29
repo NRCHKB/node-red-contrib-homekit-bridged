@@ -29,48 +29,45 @@
     },
     {
         "id": "a5194c26.18c628",
-        "type": "homekit-service",
+        "type": "homekit-service2",
         "z": "60b06629.a2ebd",
         "g": "a875cc7.a4c42b",
         "isParent": true,
+        "hostType": "0",
         "bridge": "409001a1.3e7a78",
+        "accessoryId": "",
         "parentService": "",
         "name": "Contact Sensor",
         "serviceName": "ContactSensor",
         "topic": "",
         "filter": false,
+        "logLevel": "inherit",
         "manufacturer": "Full Contact",
         "model": "Door",
         "serialNo": "Sensor",
         "firmwareRev": "1.0.0",
         "hardwareRev": "1.0.0",
         "softwareRev": "1.0.0",
-        "cameraConfigVideoProcessor": "ffmpeg",
-        "cameraConfigSource": "",
-        "cameraConfigStillImageSource": "",
-        "cameraConfigMaxStreams": 2,
-        "cameraConfigMaxWidth": 1280,
-        "cameraConfigMaxHeight": 720,
-        "cameraConfigMaxFPS": 10,
-        "cameraConfigMaxBitrate": 300,
-        "cameraConfigVideoCodec": "libx264",
-        "cameraConfigAudioCodec": "libfdk_aac",
-        "cameraConfigAudio": false,
-        "cameraConfigPacketSize": 1316,
-        "cameraConfigVerticalFlip": false,
-        "cameraConfigHorizontalFlip": false,
-        "cameraConfigMapVideo": "0:0",
-        "cameraConfigMapAudio": "0:1",
-        "cameraConfigVideoFilter": "scale=1280:720",
-        "cameraConfigAdditionalCommandLine": "-tune zerolatency",
-        "cameraConfigDebug": false,
-        "cameraConfigSnapshotOutput": "disabled",
-        "cameraConfigInterfaceName": "",
-        "characteristicProperties": "{\n    \"StatusTampered\":true,\n    \"StatusLowBattery\":true\n}",
-        "outputs": 2,
+        "characteristicProperties": "{\n    \"StatusTampered\": true,\n    \"StatusLowBattery\": true\n}",
+        "waitForSetupMsg": false,
+        "outputMode": "events",
+        "useEventCallback": false,
+        "plugins": [],
+        "plugin1": "",
+        "plugin2": "",
+        "plugin3": "",
+        "plugin4": "",
+        "plugin5": "",
+        "plugin6": "",
+        "plugin7": "",
+        "plugin8": "",
+        "pluginSetupComplete": true,
+        "outputs": 1,
+        "adaptiveLightingOptionsEnable": false,
+        "adaptiveLightingOptionsCustomTemperatureAdjustment": "",
         "x": 660,
         "y": 1400,
-        "wires": [[], []]
+        "wires": [[]]
     },
     {
         "id": "2f9bc0d.42a73c",
@@ -81,13 +78,18 @@
         "repeat": "",
         "crontab": "",
         "once": false,
-        "onceDelay": 0.1,
+        "onceDelay": "0.1",
         "topic": "",
         "payload": "{\"StatusTampered\":1}",
         "payloadType": "json",
         "x": 120,
         "y": 1520,
-        "wires": [["a5194c26.18c628"]]
+        "wires": [["a5194c26.18c628"]],
+        "props": [
+            {
+                "p": "payload"
+            }
+        ]
     },
     {
         "id": "dfca0b2d.8b8e8",
@@ -98,13 +100,18 @@
         "repeat": "",
         "crontab": "",
         "once": false,
-        "onceDelay": 0.1,
+        "onceDelay": "0.1",
         "topic": "",
         "payload": "{\"StatusTampered\":0}",
         "payloadType": "json",
         "x": 140,
         "y": 1560,
-        "wires": [["a5194c26.18c628"]]
+        "wires": [["a5194c26.18c628"]],
+        "props": [
+            {
+                "p": "payload"
+            }
+        ]
     },
     {
         "id": "d74a610c.09a36",
@@ -115,13 +122,18 @@
         "repeat": "",
         "crontab": "",
         "once": false,
-        "onceDelay": 0.1,
+        "onceDelay": "0.1",
         "topic": "",
         "payload": "{\"StatusLowBattery\":1}",
         "payloadType": "json",
         "x": 480,
         "y": 1520,
-        "wires": [["a5194c26.18c628"]]
+        "wires": [["a5194c26.18c628"]],
+        "props": [
+            {
+                "p": "payload"
+            }
+        ]
     },
     {
         "id": "c15b6468.ae2eb8",
@@ -132,13 +144,18 @@
         "repeat": "",
         "crontab": "",
         "once": false,
-        "onceDelay": 0.1,
+        "onceDelay": "0.1",
         "topic": "",
         "payload": "{\"StatusLowBattery\":0}",
         "payloadType": "json",
         "x": 480,
         "y": 1560,
-        "wires": [["a5194c26.18c628"]]
+        "wires": [["a5194c26.18c628"]],
+        "props": [
+            {
+                "p": "payload"
+            }
+        ]
     },
     {
         "id": "6f7bc7fa.7f4f6",
@@ -158,7 +175,7 @@
         "repeat": "",
         "crontab": "",
         "once": false,
-        "onceDelay": 0.1,
+        "onceDelay": "0.1",
         "topic": "",
         "payload": "{\"ContactSensorState\":\"NO_RESPONSE\"}",
         "payloadType": "json",
@@ -216,22 +233,22 @@
     {
         "id": "409001a1.3e7a78",
         "type": "homekit-bridge",
-        "z": "",
+        "separateProcess": false,
         "bridgeName": "Demo 1",
-        "pinCode": "153-10-538",
+        "hostType": 0,
+        "pinCode": "1729-8525",
         "port": "",
+        "advertiser": "bonjour-hap",
         "allowInsecureRequest": false,
         "manufacturer": "NRCHKB",
         "model": "Demo",
         "serialNo": "1.1.2",
-        "customMdnsConfig": false,
-        "mdnsMulticast": true,
-        "mdnsInterface": "",
-        "mdnsPort": "",
-        "mdnsIp": "",
-        "mdnsTtl": "",
-        "mdnsLoopback": true,
-        "mdnsReuseAddr": true,
-        "allowMessagePassthrough": true
+        "firmwareRev": "1.0.0",
+        "hardwareRev": "1.0.0",
+        "softwareRev": "1.0.0",
+        "bind": "",
+        "bindType": "str",
+        "allowMessagePassthrough": true,
+        "logLevel": "inherit"
     }
 ]

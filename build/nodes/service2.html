@@ -485,6 +485,9 @@ To discover valid characteristic names for the selected service, send a test pay
 
 <script type="text/javascript">
     RED.nodes.registerType('homekit-service2', {
+        info: function () {
+            return this.info ? '' : nrchkbDefaultNodeInfo['homekit-service2']
+        },
         category: "Apple HomeKit",
         paletteLabel: 'service 2',
         defaults: {
@@ -703,11 +706,9 @@ To discover valid characteristic names for the selected service, send a test pay
         labelStyle: function () {
             return this.name ? 'node_label_italic' : ''
         },
-        onadd: function () {
-            applyDefaultNodeDocumentation(this, 'homekit-service2')
-        },
         oneditprepare: function () {
-            let node = this
+            // Plugin rendering and change handlers run even when the editor is cancelled.
+            const node = { ...this, plugins: structuredClone(this.plugins) }
             appendNRCHKBLogLevelRow(
                 '#node-input-logLevel-container',
                 'node-input-logLevel',
@@ -1870,18 +1871,6 @@ To discover valid characteristic names for the selected service, send a test pay
                 selectOutputMode.val('events')
             }
 
-            const updateOutputs = function () {
-                const outputMode = selectOutputMode.val() || 'events'
-                const serviceName = selectServiceName.val()
-                const isCamera = serviceName === 'Camera'
-
-                if (outputMode === 'legacy') {
-                    node.outputs = isCamera ? 3 : 2
-                } else {
-                    node.outputs = isCamera ? 2 : 1
-                }
-            }
-
             selectServiceName
                 .find('option')
                 .filter(function () {
@@ -1900,11 +1889,8 @@ To discover valid characteristic names for the selected service, send a test pay
                     }
 
                     syncPluginsInput()
-                    updateOutputs()
                 })
                 .change()
-
-            selectOutputMode.change(updateOutputs).change()
 
             selectServiceName
                 .change(function () {
@@ -2035,48 +2021,63 @@ To discover valid characteristic names for the selected service, send a test pay
             let node = this
 
             node.isParent = $('#node-config-input-isParent').val() === 'true'
-            node.hostType = $('#node-config-input-hostType').val()
+            let hostType = $('#node-config-input-hostType').val()
 
 
             if (!node.isParent) {
                 const selectedParentService = $('#node-input-parentService option:selected')
                 node.parentService = selectedParentService.val()
-                node.hostType = selectedParentService.attr("hostType")
+                hostType = selectedParentService.attr("hostType")
                 node.bridge = ''
                 node.accessoryId = ''
                 $('#node-input-bridge').val('')
                 $('#node-input-accessoryId').val('')
-            } else if (node.hostType === '0') {
+            } else if (hostType === '0') {
                 node.accessoryId = ''
                 node.parentService = ''
                 $('#node-input-accessoryId').val('')
                 $('#node-input-parentService').val('')
-            } else if (node.hostType === '1') {
+            } else if (hostType === '1') {
                 node.bridge = ''
                 node.parentService = ''
                 $('#node-input-bridge').val('')
                 $('#node-input-parentService').val('')
             }
 
+            // Older bridged services omit hostType. The runtime defaults it to 0.
+            if (hostType != null && String(node.hostType ?? 0) !== String(hostType)) {
+                node.hostType = hostType
+            }
+
+            const newService = !node.serviceName
             node.serviceName = $(
                 '#node-input-serviceName option:selected',
             ).val()
             node.outputMode = $('#node-input-outputMode').val() || 'events'
-            try {
-                const plugins = JSON.parse($('#node-input-plugins').val() || '[]')
-                node.plugins = Array.isArray(plugins) ? plugins : []
-            } catch (_) {
-                node.plugins = []
+            // Node-RED applies matching inputs after oneditsave and tracks config
+            // references. Skip empty defaults that were absent in imported flows.
+            const pluginsInput = $('#node-input-plugins')
+            const plugins = pluginsInput.val() || '[]'
+            const original = typeof node.plugins === 'string' ? node.plugins : JSON.stringify(node.plugins || [])
+            let pluginsChanged = plugins !== original
+            if (!pluginsChanged) {
+                pluginsInput.remove()
             }
-            node.plugin1 = $('#node-input-plugin1').val() || ''
-            node.plugin2 = $('#node-input-plugin2').val() || ''
-            node.plugin3 = $('#node-input-plugin3').val() || ''
-            node.plugin4 = $('#node-input-plugin4').val() || ''
-            node.plugin5 = $('#node-input-plugin5').val() || ''
-            node.plugin6 = $('#node-input-plugin6').val() || ''
-            node.plugin7 = $('#node-input-plugin7').val() || ''
-            node.plugin8 = $('#node-input-plugin8').val() || ''
-            node.pluginSetupComplete = true
+            for (let i = 1; i <= 8; i++) {
+                const slot = 'plugin' + i
+                const input = $('#node-input-' + slot)
+                const value = input.val()
+                const selected = !value || value === '_ADD_' || value === '_NONE_' ? '' : value
+                if (!selected && !node[slot]) {
+                    input.remove()
+                } else if (selected !== node[slot]) {
+                    input.val(selected)
+                    pluginsChanged = true
+                }
+            }
+            if (newService || pluginsChanged) {
+                node.pluginSetupComplete = true
+            }
             node.outputs =
                 node.outputMode === 'legacy'
                     ? node.serviceName === 'Camera'

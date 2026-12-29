@@ -48,6 +48,9 @@ The output includes the selected service metadata, characteristics, properties, 
 
 <script type="text/javascript">
     RED.nodes.registerType('homekit-status', {
+        info: function () {
+            return this.info ? '' : nrchkbDefaultNodeInfo['homekit-status']
+        },
         category: "Apple HomeKit",
         paletteLabel: 'status',
         defaults: {
@@ -82,9 +85,6 @@ The output includes the selected service metadata, characteristics, properties, 
         },
         labelStyle: function () {
             return this.name ? 'node_label_italic' : ''
-        },
-        onadd: function () {
-            applyDefaultNodeDocumentation(this, 'homekit-status')
         },
         oneditprepare: function () {
             const node = this
