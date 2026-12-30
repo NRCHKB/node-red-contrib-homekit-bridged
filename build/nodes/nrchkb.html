@@ -488,6 +488,207 @@
         border-top: 1px solid var(--nrchkb-section-border);
     }
 
+    .nrchkb-telemetry-section {
+        margin-bottom: 10px;
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    .nrchkb-telemetry-section .nrchkb-section-body {
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    .nrchkb-telemetry-intro {
+        margin: 0 0 8px;
+        color: var(--red-ui-primary-text-color, #333);
+        font-size: 12px;
+        line-height: 1.35;
+    }
+
+    .nrchkb-telemetry-shortcuts {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin: 0 0 8px;
+        font-size: 12px;
+    }
+
+    .nrchkb-telemetry-link {
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--nrchkb-accent, #ad1625);
+        cursor: pointer;
+        font-size: 12px;
+        text-decoration: underline;
+    }
+
+    .nrchkb-telemetry-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin: 0 0 10px;
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    .nrchkb-telemetry-item {
+        display: flex !important;
+        align-items: flex-start !important;
+        gap: 8px !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        font-size: 12px;
+    }
+
+    .nrchkb-telemetry-item input[type="checkbox"].nrchkb-telemetry-cb {
+        position: relative !important;
+        float: none !important;
+        flex: 0 0 36px !important;
+        width: 36px !important;
+        height: 22px !important;
+        min-width: 36px !important;
+        min-height: 22px !important;
+        max-width: 36px !important;
+        max-height: 22px !important;
+        box-sizing: border-box !important;
+        margin: 1px 0 0 0 !important;
+        padding: 0 !important;
+        -webkit-appearance: none !important;
+        appearance: none !important;
+        vertical-align: top !important;
+        cursor: pointer;
+    }
+
+    .nrchkb-telemetry-item label {
+        position: static !important;
+        float: none !important;
+        flex: 1 1 auto !important;
+        width: auto !important;
+        min-width: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        cursor: pointer;
+        line-height: 1.35;
+    }
+
+    .nrchkb-telemetry-item strong {
+        display: block;
+        color: var(--red-ui-primary-text-color, #333);
+        font-weight: 600;
+    }
+
+    .nrchkb-telemetry-item label::before,
+    .nrchkb-telemetry-item label::after {
+        content: none !important;
+    }
+
+    .nrchkb-telemetry-item-desc {
+        display: block;
+        color: var(--nrchkb-muted-text);
+        font-size: 11px;
+    }
+
+    .nrchkb-telemetry-preview {
+        margin: 0 0 10px;
+        width: 100%;
+        box-sizing: border-box;
+        border: 1px solid var(--red-ui-secondary-border-color, #ddd);
+        border-radius: 4px;
+        background: var(--red-ui-tertiary-background, #f7f7f7);
+        font-size: 12px;
+    }
+
+    .nrchkb-telemetry-preview > summary {
+        padding: 6px 8px;
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--red-ui-primary-text-color, #333);
+    }
+
+    .nrchkb-telemetry-preview pre {
+        margin: 0;
+        padding: 8px;
+        max-height: 200px;
+        overflow: auto;
+        box-sizing: border-box;
+        border-top: 1px solid var(--red-ui-secondary-border-color, #ddd);
+        background: var(--nrchkb-section-bg, #fff);
+        font-size: 11px;
+        line-height: 1.35;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+
+    .nrchkb-telemetry-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        box-sizing: border-box;
+        margin: 0 0 8px;
+    }
+
+    .nrchkb-telemetry-btn-primary {
+        flex: 1 1 auto;
+        text-align: center;
+        padding: 7px 14px;
+        border: 1px solid #ad1625;
+        border-radius: 4px;
+        background: #ad1625;
+        color: #fff;
+        font-size: 12px;
+        font-weight: 600;
+        white-space: nowrap;
+        cursor: pointer;
+    }
+
+    .nrchkb-telemetry-btn-primary:hover:not(:disabled) {
+        background: #8f0000;
+        border-color: #8f0000;
+    }
+
+    .nrchkb-telemetry-btn-secondary {
+        flex: 0 0 auto;
+        padding: 7px 12px;
+        border: 1px solid #ccc;
+        border-radius: 4px;
+        background: transparent;
+        color: #555;
+        font-size: 12px;
+        white-space: nowrap;
+        cursor: pointer;
+    }
+
+    .nrchkb-telemetry-btn-primary:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+        pointer-events: none;
+    }
+
+    .nrchkb-telemetry-btn-secondary:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+        pointer-events: none;
+    }
+
+    .nrchkb-telemetry-status {
+        margin: 0 0 6px;
+        font-size: 11px;
+        color: var(--nrchkb-muted-text);
+    }
+
+    .nrchkb-telemetry-footer {
+        margin: 0;
+        font-size: 11px;
+        line-height: 1.35;
+        color: var(--nrchkb-muted-text);
+    }
+
     .fa-nrchkb::before {
         content: "";
         display: inline-block;
@@ -2125,6 +2326,9 @@
 
         const registerSidebar = function () {
             sidebarContent = $('<div/>', {class: 'nrchkb-editor nrchkb-sidebar-pairing'})
+            if (RED.NRCHKBTelemetry && typeof RED.NRCHKBTelemetry.mount === 'function') {
+                RED.NRCHKBTelemetry.mount(sidebarContent)
+            }
             const section = $('<details/>', {class: 'nrchkb-section', open: true}).appendTo(sidebarContent)
             $('<summary/>')
                 .append($('<i/>', {class: 'fa fa-qrcode'}))
@@ -2177,8 +2381,8 @@
                 enableOnEdit: true,
                 iconClass: 'fa fa-nrchkb',
                 id: 'nrchkb',
-                label: text('qr.sidebarName', 'HomeKit Pairing'),
-                name: text('qr.sidebarName', 'HomeKit Pairing'),
+                label: 'NRCHKB',
+                name: 'NRCHKB',
                 pinned: true,
                 toolbar,
             })
@@ -2273,6 +2477,377 @@
             renderHostEditor,
         }
     })()
+    window.NRCHKBTelemetry = (function () {
+        const NRCHKB_TYPES = [
+            'nrchkb',
+            'homekit-bridge',
+            'homekit-standalone',
+            'homekit-service',
+            'homekit-service2',
+            'homekit-status',
+            'homekit-plugin-instance',
+            'homekit-unifi-controller',
+        ]
+
+        const SCOPE_ITEMS = [
+            {
+                key: 'nrchkb_version',
+                title: 'NRCHKB version',
+                desc: 'e.g., 2.2.0',
+                tooltip: 'Just the version number you are running (like 2.2.0), so we know which releases people are on.',
+            },
+            {
+                key: 'runtime_env',
+                title: 'Runtime environment',
+                desc: 'Node.js, Node-RED & OS (linux/arm64)',
+                tooltip: 'Your Node.js version, Node-RED version, and OS type (like linux/arm64), so we know which platforms to keep supporting.',
+            },
+            {
+                key: 'usage_counts',
+                title: 'Nodes, services, characteristics & counts',
+                desc: 'e.g., Lightbulb: 8 (custom as Custom)',
+                tooltip: 'Which smart-home types you use and how many of each. Custom characteristic names are never sent (counted only as Custom). We never see device names, rooms, or home layout.',
+            },
+            {
+                key: 'used_plugins',
+                title: 'Used NRCHKB plugins',
+                desc: 'Full plugin ID & version only',
+                tooltip: 'Only the full plugin ID and version for embedded and external plugins actively used in your flows (like nrchkb-plugin-example@1.0.0). No settings, passwords, or keys.',
+            },
+            {
+                key: 'daily_message_rate',
+                title: 'Daily message rate',
+                desc: 'Bucketed ranges (e.g., 1k-10k)',
+                tooltip: 'Rough daily ranges for both Apple Home (HAP) events and Node-RED flow messages. We never read what the messages say or know when a light turns on.',
+            },
+        ]
+
+        let currentStatus = null
+        let autoPromptChecked = false
+        let sectionEl = null
+        let summaryLabelEl = null
+        let checkboxes = {}
+        let previewEl = null
+        let statusMsgEl = null
+        let approveBtn = null
+        let declineBtn = null
+
+        const hasAnyNrchkbNode = function () {
+            let found = false
+            if (!RED.nodes || typeof RED.nodes.eachNode !== 'function') {
+                return false
+            }
+            RED.nodes.eachNode(function (node) {
+                if (!found && NRCHKB_TYPES.indexOf(node.type) !== -1) {
+                    found = true
+                }
+            })
+            if (found) {
+                return true
+            }
+            if (typeof RED.nodes.eachConfig === 'function') {
+                RED.nodes.eachConfig(function (node) {
+                    if (!found && NRCHKB_TYPES.indexOf(node.type) !== -1) {
+                        found = true
+                    }
+                })
+            }
+            return found
+        }
+
+        const getSelectedScopes = function () {
+            const scopes = {}
+            SCOPE_ITEMS.forEach(function (item) {
+                scopes[item.key] = Boolean(checkboxes[item.key] && checkboxes[item.key].prop('checked'))
+            })
+            return scopes
+        }
+
+        const filterPreview = function (previewData, scopes) {
+            if (!previewData || !previewData.properties) {
+                return null
+            }
+            const props = {
+                $geoip_disable: true,
+                $ip: null,
+            }
+            let anyEnabled = false
+            if (scopes.nrchkb_version) {
+                anyEnabled = true
+                props.nrchkb_version = previewData.properties.nrchkb_version
+            }
+            if (scopes.runtime_env) {
+                anyEnabled = true
+                props.env = previewData.properties.env
+            }
+            if (scopes.usage_counts) {
+                anyEnabled = true
+                props.nodes = previewData.properties.nodes
+                props.services = previewData.properties.services
+                props.characteristics = previewData.properties.characteristics
+            }
+            if (scopes.used_plugins) {
+                anyEnabled = true
+                props.used_plugins = previewData.properties.used_plugins
+            }
+            if (scopes.daily_message_rate) {
+                anyEnabled = true
+                props.daily_hap_events_bucket = previewData.properties.daily_hap_events_bucket
+                props.daily_flow_messages_bucket = previewData.properties.daily_flow_messages_bucket
+            }
+            if (!anyEnabled) {
+                return null
+            }
+            return {
+                event: previewData.event,
+                distinct_id: previewData.distinct_id,
+                properties: props,
+            }
+        }
+
+        const updateApproveButton = function () {
+            if (!approveBtn) {
+                return
+            }
+            const canWrite = Boolean(currentStatus && currentStatus.hasWritePermission)
+            const hasChecked = sectionEl
+                ? sectionEl.find('.nrchkb-telemetry-cb:checked').length > 0
+                : false
+            approveBtn.prop('disabled', !canWrite || !hasChecked)
+        }
+
+        const updatePreview = function () {
+            if (!previewEl) {
+                return
+            }
+            const filtered = currentStatus ? filterPreview(currentStatus.previewData, getSelectedScopes()) : null
+            if (!filtered) {
+                previewEl.text('Nothing will be sent (telemetry is off).')
+            } else {
+                previewEl.text(JSON.stringify(filtered, null, 2))
+            }
+        }
+
+        const applyStatus = function (data) {
+            if (currentStatus && data && data.revision < currentStatus.revision) return
+            currentStatus = data
+            const canWrite = Boolean(data && data.hasWritePermission)
+            const anySavedOn = SCOPE_ITEMS.some(function (item) {
+                return Boolean(data && data.scopes && data.scopes[item.key])
+            })
+            SCOPE_ITEMS.forEach(function (item) {
+                if (!checkboxes[item.key]) {
+                    return
+                }
+                const checked = Boolean(data && data.scopes && data.scopes[item.key])
+                checkboxes[item.key].prop('checked', checked)
+                checkboxes[item.key].prop('disabled', !canWrite)
+            })
+            if (declineBtn) {
+                declineBtn.prop('disabled', !canWrite)
+            }
+            if (summaryLabelEl) {
+                if (data && data.decisionMade && !data.needsPrompt) {
+                    const count = SCOPE_ITEMS.filter(function (item) { return Boolean(data.scopes && data.scopes[item.key]) }).length
+                    summaryLabelEl.text(anySavedOn ? 'Telemetry (On — ' + count + '/' + SCOPE_ITEMS.length + ')' : 'Telemetry (Off)')
+                } else {
+                    summaryLabelEl.text('Help make NRCHKB better (Optional)')
+                }
+            }
+            if (statusMsgEl) {
+                if (!canWrite) {
+                    statusMsgEl.text('Read-only access: saving requires nrchkb.write.')
+                } else if (data && data.decisionMade && !data.needsPrompt) {
+                    statusMsgEl.text(anySavedOn ? 'Saved — telemetry is enabled.' : 'Saved — telemetry is off.')
+                } else {
+                    statusMsgEl.text('')
+                }
+            }
+            if (sectionEl) {
+                sectionEl.prop('open', Boolean(data && data.needsPrompt))
+            }
+            updateApproveButton()
+            updatePreview()
+
+            if (!autoPromptChecked && data && data.needsPrompt && canWrite && hasAnyNrchkbNode() && RED.sidebar) {
+                autoPromptChecked = true
+                RED.sidebar.show('nrchkb')
+            }
+        }
+
+        const fetchStatus = function () {
+            return $.ajax({
+                url: 'nrchkb/telemetry/status',
+                method: 'GET',
+                dataType: 'json',
+            }).then(function (data) {
+                applyStatus(data)
+                return data
+            }, function () {
+                if (statusMsgEl) {
+                    statusMsgEl.text('Unable to load telemetry settings.')
+                }
+                return null
+            })
+        }
+
+        const saveConsent = function (scopes) {
+            if (approveBtn) approveBtn.prop('disabled', true)
+            if (declineBtn) declineBtn.prop('disabled', true)
+            return $.ajax({
+                url: 'nrchkb/telemetry/consent',
+                method: 'POST',
+                contentType: 'application/json',
+                dataType: 'json',
+                data: JSON.stringify({scopes, expectedRevision: currentStatus.revision}),
+            }).then(function (data) {
+                applyStatus(data)
+                RED.notify('Telemetry settings saved.', 'success')
+                return data
+            }, function (xhr) {
+                if (xhr.status === 409 && xhr.responseJSON) {
+                    applyStatus(xhr.responseJSON)
+                    RED.notify('Telemetry preferences changed in another tab. Please review them.', 'warning')
+                    return
+                }
+                updateApproveButton()
+                if (declineBtn) declineBtn.prop('disabled', false)
+                if (statusMsgEl) {
+                    statusMsgEl.text('Failed to save telemetry preferences.')
+                }
+                return null
+            })
+        }
+
+        const mount = function (container) {
+            RED.comms.subscribe('nrchkb/telemetry/updated', function (topic, message) {
+                if (!currentStatus || message.revision > currentStatus.revision) fetchStatus()
+            })
+            sectionEl = $('<details/>', {
+                class: 'nrchkb-section nrchkb-telemetry-section',
+                open: false,
+            }).appendTo(container)
+
+            summaryLabelEl = $('<span/>', {text: 'Help make NRCHKB better (Optional)'})
+            $('<summary/>')
+                .append($('<i/>', {class: 'fa fa-bar-chart'}))
+                .append(' ')
+                .append(summaryLabelEl)
+                .appendTo(sectionEl)
+
+            const body = $('<div/>', {class: 'nrchkb-section-body'}).appendTo(sectionEl)
+            $('<p/>', {
+                class: 'nrchkb-telemetry-intro',
+                text: 'Anonymous usage stats so we don’t break what you use. Off by default.',
+            }).appendTo(body)
+
+            const shortcuts = $('<div/>', {class: 'nrchkb-telemetry-shortcuts'}).appendTo(body)
+            $('<button/>', {
+                type: 'button',
+                class: 'nrchkb-telemetry-link',
+                text: 'Select all',
+            })
+                .on('click', function () {
+                    SCOPE_ITEMS.forEach(function (item) {
+                        if (checkboxes[item.key] && !checkboxes[item.key].prop('disabled')) {
+                            checkboxes[item.key].prop('checked', true)
+                        }
+                    })
+                    updateApproveButton()
+                    updatePreview()
+                })
+                .appendTo(shortcuts)
+            $('<span/>', {text: '·'}).appendTo(shortcuts)
+            $('<button/>', {
+                type: 'button',
+                class: 'nrchkb-telemetry-link',
+                text: 'Clear all',
+            })
+                .on('click', function () {
+                    SCOPE_ITEMS.forEach(function (item) {
+                        if (checkboxes[item.key] && !checkboxes[item.key].prop('disabled')) {
+                            checkboxes[item.key].prop('checked', false)
+                        }
+                    })
+                    updateApproveButton()
+                    updatePreview()
+                })
+                .appendTo(shortcuts)
+
+            const list = $('<div/>', {class: 'nrchkb-telemetry-list'}).appendTo(body)
+            checkboxes = {}
+            SCOPE_ITEMS.forEach(function (item) {
+                const inputId = 'nrchkb-telemetry-cb-' + item.key
+                const row = $('<div/>', {
+                    class: 'nrchkb-telemetry-item',
+                    title: item.tooltip,
+                }).appendTo(list)
+                const input = $('<input/>', {
+                    id: inputId,
+                    type: 'checkbox',
+                    class: 'nrchkb-telemetry-cb',
+                    'data-scope': item.key,
+                })
+                    .on('change', function () {
+                        updateApproveButton()
+                        updatePreview()
+                    })
+                    .appendTo(row)
+                checkboxes[item.key] = input
+                const label = $('<label/>', {for: inputId}).appendTo(row)
+                $('<strong/>', {text: item.title}).appendTo(label)
+                $('<span/>', {class: 'nrchkb-telemetry-item-desc', text: item.desc}).appendTo(label)
+            })
+
+            const previewDetails = $('<details/>', {class: 'nrchkb-telemetry-preview'}).appendTo(body)
+            $('<summary/>', {text: 'View exact data that will be sent'}).appendTo(previewDetails)
+            previewEl = $('<pre/>', {text: 'Nothing will be sent (telemetry is off).'}).appendTo(previewDetails)
+
+            const actions = $('<div/>', {class: 'nrchkb-telemetry-actions'}).appendTo(body)
+            declineBtn = $('<button/>', {
+                type: 'button',
+                class: 'nrchkb-telemetry-btn-secondary',
+                text: 'No thanks',
+                disabled: true,
+            })
+                .on('click', function () {
+                    const allFalse = {}
+                    SCOPE_ITEMS.forEach(function (item) {
+                        allFalse[item.key] = false
+                    })
+                    saveConsent(allFalse)
+                })
+                .appendTo(actions)
+
+            approveBtn = $('<button/>', {
+                type: 'button',
+                class: 'nrchkb-telemetry-btn-primary',
+                text: 'Approve & Save',
+                disabled: true,
+            })
+                .on('click', function () {
+                    saveConsent(getSelectedScopes())
+                })
+                .appendTo(actions)
+
+            statusMsgEl = $('<p/>', {class: 'nrchkb-telemetry-status', 'aria-live': 'polite'}).appendTo(body)
+            $('<p/>', {
+                class: 'nrchkb-telemetry-footer',
+                text: 'Sent once/day to eu.i.posthog.com',
+            }).appendTo(body)
+
+            updateApproveButton()
+            fetchStatus()
+        }
+
+        return {
+            fetchStatus,
+            filterPreview,
+            mount,
+        }
+    })()
+    RED.NRCHKBTelemetry = window.NRCHKBTelemetry
+
     RED.NRCHKBPairingQR = window.NRCHKBPairingQR
 
     setTimeout(function () {

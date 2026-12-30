@@ -4,6 +4,7 @@ import type { NodeAPI } from 'node-red'
 import { detachPlugins, notifyPlugins } from '../plugins/runtime'
 import NRCHKBError from './NRCHKBError'
 import { attachChildService } from './runtime/ChildHost'
+import { getTelemetryService } from './Telemetry'
 import type HAPHostNodeType from './types/HAPHostNodeType'
 import type HAPService2ConfigType from './types/HAPService2ConfigType'
 import type HAPService2NodeType from './types/HAPService2NodeType'
@@ -317,7 +318,10 @@ module.exports = (RED: NodeAPI) => {
 
         // Respond to inputs
         notifyPlugins(this.accessory)
-        this.on('input', ServiceUtils.onInput)
+        this.on('input', (...args: Parameters<typeof ServiceUtils.onInput>) => {
+            getTelemetryService()?.recordFlowMessage(1)
+            ServiceUtils.onInput(...args)
+        })
     }
 
     return {

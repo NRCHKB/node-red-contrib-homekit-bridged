@@ -6,6 +6,7 @@ import { serialize } from 'node:v8'
 import { Accessory, Service } from '@homebridge/hap-nodejs'
 import type { NodeAPI } from 'node-red'
 import { embeddedPlugins } from '../../plugins/embedded'
+import { getTelemetryService } from '../Telemetry'
 import type HAPHostNodeType from '../types/HAPHostNodeType'
 import type HAPServiceNodeType from '../types/HAPServiceNodeType'
 import { resolveLogLevel } from '../utils/LogUtils'
@@ -83,6 +84,7 @@ export class ChildHost {
             'input',
             (message: any, _send?: unknown, done?: (error?: Error) => void) => {
                 try {
+                    getTelemetryService()?.recordFlowMessage(1)
                     this.input(node.id, message)
                     done?.()
                 } catch (error) {
@@ -461,6 +463,10 @@ export class ChildHost {
     }
 
     private onMessage(message: Envelope) {
+        if (message.kind === 'telemetry') {
+            getTelemetryService()?.recordHapEvents(message.hapEvents)
+            return
+        }
         if (message.kind === 'characteristicState') {
             const entry = this.services.get(message.id)
             if (!entry || entry.definition.generation !== message.generation)

@@ -66,6 +66,7 @@
         "homebridge-unifi-protect": "8.5.3",
         "homekit-code": "^1.2.13",
         "node-persist": "^3.1.3",
+        "posthog-node": "^6.15.0",
         "semver": "~7.8.6",
         "uuid": "~14.0.3"
     },

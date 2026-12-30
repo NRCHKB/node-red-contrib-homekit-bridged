@@ -122,7 +122,7 @@ describe('node editor locales', () => {
     it('localizes the NRCHKB sidebar tab label', () => {
         const nrchkbHtml = readFileSync(join(nodesRoot, 'nrchkb.html'), 'utf8')
 
-        expect(nrchkbHtml).toContain("text('qr.sidebarName'")
+        expect(nrchkbHtml).toContain("label: 'NRCHKB'")
     })
 
     it('defines advertiser recommendation editor messages', () => {

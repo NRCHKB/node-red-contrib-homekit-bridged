@@ -24,6 +24,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Send [plugin commands](docs/plugins.md#flow-commands) by full ID in `msg.nrchkb.plugins`. Run commands before or after characteristic updates, with per-command timeouts and error handling. The new **Plugin results** output returns `msg.nrchkb.results` and preserves the original payload.
 - Use `msg.nrchkb.plugins['nrchkb-eve-history:eve-history']` to append, query or delete records from a flow. In the editor, **Statistics and management** lets you inspect, export, import or reset history. Imports and resets affect the deployed accessory immediately, even if you cancel the edit.
 - Service 2 [plugin authors](docs/plugins.md) can now respond to service changes, handle flow messages and editor commands, and clean up on close. The host discovers embedded plugins automatically and supports the same hooks in separate processes.
+- Optional daily usage reporting to PostHog EU is **off by default**. In the NRCHKB sidebar, choose which categories to share and preview the report before opting in. Categories include the NRCHKB version, runtime environment, node and characteristic usage, plugins and message volume ranges. Opting out stops reporting and removes the locally stored random identifier.
 
 ### Changed
 
@@ -31,6 +32,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - HomeKit nodes now provide default tips through the node definition. Node-RED 5.0.1 and later show these tips in the Information popup when the description is empty. On 5.0.0, the icon appears only for saved descriptions.
 - Updated the embedded [Homebridge Camera FFmpeg plugin to 4.5.0](https://github.com/homebridge-plugins/homebridge-camera-ffmpeg/releases/tag/v4.5.0). The plugin now handles empty video filters directly.
 - Updated the build and watch tools to glob 15.0.20 and nodemon 3.1.15.
+- The npm package now includes the Characteristic Properties editor bundle, project documentation and embedded plugin READMEs.
 
 ### Fixed
 
@@ -39,9 +41,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Preserve correctly formatted legacy PINs when importing or editing bridges and standalone accessories. The editor still rejects restricted PINs entered as new values.
 - Bundled examples now use valid `xxxx-xxxx` sample bridge PINs. Replace public sample PINs with unique PINs before deploying new bridges.
 - Keep the HomeKit Pairing sidebar QR card visible when a bridge changes publication state, and return unpublished pairing state without an HTTP 409 response.
+- Fixed missing TypeScript declarations for the characteristic editor in clean checkouts.
 
 ### Testing
 
+- Added tests for startup policies, restored value validation, recovery from corrupt storage and preservation of environment references during editing.
+- Added telemetry tests for consent, opt-out, report contents and scheduling. Package tests now check that the installed editor bundle, startup guide and example are present.
 - Added regression tests for editor changes on load, import and save, legacy PIN validation and plugin edits. The test suite also checks wiring and initializes all 30 HomeKit services across the bundled examples with network publication disabled.
 - Added tests for Eve history transfers, sampling, retention and backup recovery. Service 2 tests cover command ordering, timeouts, error handling, output wiring and redeploys, including bridged and standalone accessories running in separate processes.
 

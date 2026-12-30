@@ -1,5 +1,6 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
+import * as path from 'node:path'
 import {
     Characteristic,
     Perms,
@@ -21,6 +22,7 @@ import {
 import { refreshChildHosts } from './runtime/ChildHost'
 import { registerCleanup } from './runtime/ValueStore'
 import { Storage } from './Storage'
+import { initTelemetryService } from './Telemetry'
 import type CustomCharacteristicType from './types/CustomCharacteristicType'
 import type HAPHostNodeType from './types/HAPHostNodeType'
 import type HAPServiceConfigType from './types/HAPServiceConfigType'
@@ -54,7 +56,9 @@ const buildAPI = (RED: NodeAPI) => {
     let log = scopedLoggerForLevel('NRCHKB', 'API')
     const setLogLevel = (level?: string) => {
         log = scopedLoggerForLevel('NRCHKB', 'API', undefined, undefined, level)
+        telemetry?.setLogLevel(level)
     }
+    let telemetry: ReturnType<typeof initTelemetryService> | undefined
     const registeredCustomCharacteristicKeys = new Set<string>()
 
     const pathExists = (path: string) => {
@@ -947,6 +951,103 @@ const buildAPI = (RED: NodeAPI) => {
         )
     }
 
+    const _initTelemetryAPI = () => {
+        log.debug('Initialize Telemetry API')
+
+        const userDir =
+            (RED.settings as { userDir?: string } | undefined)?.userDir ??
+            path.join(os.homedir(), '.node-red')
+
+        telemetry = initTelemetryService({
+            RED,
+            userDir,
+            nrchkbVersion: version,
+        })
+        telemetry.startScheduler()
+
+        const checkWritePermission = (req: express.Request): boolean => {
+            const auth = RED.auth as unknown as {
+                hasPermission?: (
+                    userScope: string | string[],
+                    permission: string
+                ) => boolean
+            }
+            const user = (
+                req as unknown as { user?: { permissions?: string | string[] } }
+            ).user
+            if (
+                typeof auth?.hasPermission === 'function' &&
+                user?.permissions
+            ) {
+                return auth.hasPermission(user.permissions, 'nrchkb.write')
+            }
+            return true
+        }
+
+        RED.httpAdmin.get(
+            '/nrchkb/telemetry/status',
+            RED.auth.needsPermission('nrchkb.read'),
+            (req: express.Request, res: express.Response) => {
+                res.setHeader('Content-Type', 'application/json')
+                res.json(telemetry!.getStatus(checkWritePermission(req)))
+            }
+        )
+
+        RED.httpAdmin.post(
+            '/nrchkb/telemetry/consent',
+            RED.auth.needsPermission('nrchkb.write'),
+            (req: express.Request, res: express.Response) => {
+                if (
+                    !req.body ||
+                    typeof req.body !== 'object' ||
+                    typeof req.body.scopes !== 'object' ||
+                    req.body.scopes === null
+                ) {
+                    res.status(400).json({
+                        error: 'Request body must include a scopes object.',
+                    })
+                    return
+                }
+
+                if (
+                    !Number.isSafeInteger(req.body.expectedRevision) ||
+                    req.body.expectedRevision < 0
+                ) {
+                    res.status(400).json({
+                        error: 'A valid expectedRevision is required.',
+                    })
+                    return
+                }
+                if (
+                    req.body.expectedRevision !== telemetry!.getState().revision
+                ) {
+                    res.status(409).json(telemetry!.getStatus(true))
+                    return
+                }
+                try {
+                    telemetry!.updateConsent(req.body.scopes)
+                } catch {
+                    res.status(500).json({
+                        error: 'Failed to save telemetry settings.',
+                    })
+                    return
+                }
+                const state = telemetry!.getState()
+                RED.comms.publish(
+                    'nrchkb/telemetry/updated',
+                    {
+                        decisionMade: state.decisionMade,
+                        revision: state.revision,
+                        scopes: state.scopes,
+                    },
+                    false
+                )
+                res.setHeader('Content-Type', 'application/json')
+                res.json(telemetry!.getStatus(true))
+            }
+        )
+    }
+
     const init = () => {
         registerCleanup(RED)
         _initServiceAPI()
@@ -954,6 +1055,7 @@ const buildAPI = (RED: NodeAPI) => {
         _initAdvertiserRecommendationAPI()
         _initBridgePairingAPI()
         _initAccessoryAPI()
+        _initTelemetryAPI()
 
         _initNRCHKBCustomCharacteristicsAPI().catch((error) => {
             log.error(
