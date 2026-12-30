@@ -5,6 +5,7 @@ import path from 'node:path'
 import { serialize } from 'node:v8'
 import { Accessory, Service } from '@homebridge/hap-nodejs'
 import type { NodeAPI } from 'node-red'
+import { embeddedPlugins } from '../../plugins/embedded'
 import type HAPHostNodeType from '../types/HAPHostNodeType'
 import type HAPServiceNodeType from '../types/HAPServiceNodeType'
 import { resolveLogLevel } from '../utils/LogUtils'
@@ -246,7 +247,13 @@ export class ChildHost {
         }
         const packages = new Set<string>(
             plugins
-                .filter((plugin: any) => neededPlugins.has(plugin.metadata.id))
+                .filter(
+                    (plugin: any) =>
+                        neededPlugins.has(plugin.metadata.id) &&
+                        !embeddedPlugins.some(
+                            (p) => p.metadata.id === plugin.metadata.id
+                        )
+                )
                 .map((plugin: any) => plugin.metadata.packageName)
         )
         packages.delete('node-red-contrib-homekit-bridged')
@@ -533,8 +540,10 @@ export class ChildHost {
             this.services.get(message.id)?.node.status(message.status)
         } else if (message.kind === 'log') {
             const node = this.services.get(message.id)?.node ?? this.hostNode
-            if (message.level === 'error') node.error(message.message)
-            else node.warn(message.message)
+            if (message.level === 'error') {
+                if (message.source === undefined) node.error(message.message)
+                else node.error(message.message, message.source)
+            } else node.warn(message.message)
         }
     }
 

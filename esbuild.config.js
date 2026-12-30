@@ -5,7 +5,13 @@ const path = require('node:path')
 const isWatch = process.argv.includes('--watch')
 
 const entryPoints = globSync('src/**/*.ts', {
-    ignore: ['src/test/**', 'src/test**', 'src/editor/**'],
+    ignore: [
+        'src/test/**',
+        'src/test**',
+        'src/editor/**',
+        'src/plugins/embedded/**/*.test.ts',
+        'src/plugins/embedded/*/dist/**',
+    ],
 }).map((entryPoint) => path.resolve(entryPoint))
 
 async function run() {

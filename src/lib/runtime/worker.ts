@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { serialize } from 'node:v8'
 import { Characteristic, HAPStorage, Service } from '@homebridge/hap-nodejs'
 import { registerEmbeddedPlugins } from '../../plugins/embedded'
+import { pluginCommand } from '../../plugins/runtime'
 import { Storage } from '../Storage'
 import { setDefaultLogLevel } from '../utils/LogUtils'
 import { eventOnly, managed, type StateChannel } from './CharacteristicState'
@@ -139,12 +140,13 @@ class HostRuntime {
             this.send({ kind: 'output', id: node.id, message })
         node.status = (status: unknown) =>
             this.send({ kind: 'status', id: node.id, status })
-        node.error = (message: unknown) => {
+        node.error = (message: unknown, source?: unknown) => {
             this.send({
                 kind: 'log',
                 level: 'error',
                 id: node.id,
                 message: String(message),
+                source,
             })
             if (this.host?.id === node.id) this.hostState()
         }
@@ -413,6 +415,11 @@ class HostRuntime {
                 if (!node?.service)
                     throw new Error('Child service is not configured')
                 return Service.serialize(node.service)
+            }
+            case 'plugin-command': {
+                const node = this.nodes.get(message.id)
+                if (!node) throw Error('Missing plugin host')
+                return pluginCommand(node, message.pluginId, message.command)
             }
             case 'add':
                 await this.loadPluginModules(message.pluginModules ?? [])

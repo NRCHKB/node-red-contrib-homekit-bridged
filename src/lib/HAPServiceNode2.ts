@@ -1,6 +1,7 @@
 import { uuid } from '@homebridge/hap-nodejs'
 import type { NodeAPI } from 'node-red'
 
+import { detachPlugins, notifyPlugins } from '../plugins/runtime'
 import NRCHKBError from './NRCHKBError'
 import { attachChildService } from './runtime/ChildHost'
 import type HAPHostNodeType from './types/HAPHostNodeType'
@@ -122,7 +123,8 @@ module.exports = (RED: NodeAPI) => {
                     this.configured = true
                     this.reachable = true
                 })
-                .catch((error: any) => {
+                .catch(async (error: any) => {
+                    await detachPlugins(this, false)
                     log.error(
                         `Error while starting Parent Service due to ${error}`
                     )
@@ -137,7 +139,8 @@ module.exports = (RED: NodeAPI) => {
                     await configure.call(this)
                     this.configured = true
                 })
-                .catch((error: any) => {
+                .catch(async (error: any) => {
+                    await detachPlugins(this, false)
                     log.error(
                         `Error while starting ${serviceType} Service due to ${error}`
                     )
@@ -313,6 +316,7 @@ module.exports = (RED: NodeAPI) => {
         )
 
         // Respond to inputs
+        notifyPlugins(this.accessory)
         this.on('input', ServiceUtils.onInput)
     }
 

@@ -90,30 +90,40 @@ export function capture(c: Characteristic, value: unknown) {
     captures.get(c)?.(value)
 }
 
-// Use HAP's completion callback, including on equal writes (no CHANGE).
-// Only this Node-RED input path may open the read gate.
-export function acceptInput(
+// HAP supports a completion callback at runtime but omits it from its declarations.
+export function writeInput(
     c: Characteristic,
-    value: unknown,
-    context: unknown
+    value: CharacteristicValue,
+    context: unknown,
+    done: (error: unknown) => void
 ) {
-    const live = initialized.get(c)
-    if (!live?.waiting) return false
-    if (c.props.format === 'bool' && (value === 0 || value === 1))
-        value = !!value
-    if (!validValue(c, value)) return true
     const set = c.setValue.bind(c) as (
         value: CharacteristicValue,
         done: (error: unknown) => void,
         context: unknown
     ) => void
-    set(
-        value,
-        (error) => {
-            if (error == null) live.waiting = false
-        },
-        context ?? undefined
-    )
+    set(value, done, context ?? undefined)
+}
+
+// Only completed Node-RED writes open the read gate, including equal writes (no CHANGE).
+export function acceptInput(
+    c: Characteristic,
+    value: unknown,
+    context: unknown,
+    done?: (error: unknown) => void
+) {
+    const live = initialized.get(c)
+    if (!live?.waiting) return false
+    if (c.props.format === 'bool' && (value === 0 || value === 1))
+        value = !!value
+    if (!validValue(c, value)) {
+        done?.(Error('Invalid input for ' + c.displayName))
+        return true
+    }
+    writeInput(c, value, context, (error) => {
+        if (error == null) live.waiting = false
+        done?.(error)
+    })
     return true
 }
 

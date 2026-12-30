@@ -20,11 +20,17 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Configure startup for each characteristic in Service and Service 2. Keep normal behavior, set an initial value, restore the last saved value with an optional fallback, or wait for fresh Node-RED input before HomeKit reads succeed ([#53](https://github.com/NRCHKB/node-red-contrib-homekit-bridged/issues/53)).
 - Open [Characteristic Properties](docs/characteristic-state.md) in Basic for a service checklist, Advanced for HAP overrides or Manual for JSON with clickable diagnostics. Both visual views show required characteristics automatically. Advanced warns before adding characteristics the service may not support.
 - Try the [Characteristic Startup example](examples/switch/02%20-%20Characteristic%20Startup.json) to compare a switch, a dimmable lamp and a temperature sensor after a restart.
+- Select **Service 2 → Plugins → Add plugin → Eve History** to record measurements and events locally for the Eve app. The [experimental plugin](src/plugins/embedded/eve-history/README.md) offers nine profiles with configurable characteristic mapping, sampling and retention. Thanks @bkorda for requesting this in [#168](https://github.com/NRCHKB/node-red-contrib-homekit-bridged/issues/168).
+- Send [plugin commands](docs/plugins.md#flow-commands) by full ID in `msg.nrchkb.plugins`. Run commands before or after characteristic updates, with per-command timeouts and error handling. The new **Plugin results** output returns `msg.nrchkb.results` and preserves the original payload.
+- Use `msg.nrchkb.plugins['nrchkb-eve-history:eve-history']` to append, query or delete records from a flow. In the editor, **Statistics and management** lets you inspect, export, import or reset history. Imports and resets affect the deployed accessory immediately, even if you cancel the edit.
+- Service 2 [plugin authors](docs/plugins.md) can now respond to service changes, handle flow messages and editor commands, and clean up on close. The host discovers embedded plugins automatically and supports the same hooks in separate processes.
 
 ### Changed
 
 - All 13 bundled examples now use Service 2 with a single Events output. Use `msg.hap.event.name` to distinguish `get`, `set` and `change` events. The air purifier example responds only to `set` commands for `Active`.
 - HomeKit nodes now provide default tips through the node definition. Node-RED 5.0.1 and later show these tips in the Information popup when the description is empty. On 5.0.0, the icon appears only for saved descriptions.
+- Updated the embedded [Homebridge Camera FFmpeg plugin to 4.5.0](https://github.com/homebridge-plugins/homebridge-camera-ffmpeg/releases/tag/v4.5.0). The plugin now handles empty video filters directly.
+- Updated the build and watch tools to glob 15.0.20 and nodemon 3.1.15.
 
 ### Fixed
 
@@ -37,6 +43,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Testing
 
 - Added regression tests for editor changes on load, import and save, legacy PIN validation and plugin edits. The test suite also checks wiring and initializes all 30 HomeKit services across the bundled examples with network publication disabled.
+- Added tests for Eve history transfers, sampling, retention and backup recovery. Service 2 tests cover command ordering, timeouts, error handling, output wiring and redeploys, including bridged and standalone accessories running in separate processes.
 
 ## [2.1.0] - 2026-12-28
 

@@ -16,9 +16,11 @@ import {
     switchService2BridgeFlow,
     switchServiceBridgeFlow,
 } from '../test-utils/data'
+import { pluginScenarios } from '../test-utils/plugin-scenarios'
 import {
     configureNodeRedTestSettings,
     helper,
+    waitForInput,
     withTestStorage,
 } from '../test-utils/vitest-helper'
 
@@ -171,6 +173,96 @@ describe('isolated host processes with real HAP sockets', () => {
             .find((characteristic: any) => characteristic.type === '25')
         return { host, node, id: `${hapAccessory.aid}.${on.iid}`, flow }
     }
+
+    for (const scenario of pluginScenarios)
+        it.each(['service2', 'standalone', 'service2-legacy'] as const)(
+            scenario.plugin.id + ' in isolated %s',
+            async (mode) => {
+                const { host, node, flow } = await load(mode, false, (flow) => {
+                    flow[0].plugins = [scenario.plugin]
+                    const index = mode === 'service2-legacy' ? 2 : 1
+                    flow[0].outputs = index + 1
+                    flow[0].wires[index] = ['results']
+                    flow.push({ id: 'results', type: 'helper' })
+                })
+                const command = (command: unknown) =>
+                    host.childProcess.rpc('plugin-command', {
+                        pluginId: scenario.plugin.id,
+                        id: node.id,
+                        command,
+                    })
+                await command(scenario.clear)
+                const error = vi.fn()
+                node.error = error
+                node.receive({
+                    topic: 'invalid target',
+                    payload: scenario.payload,
+                    nrchkb: {
+                        plugins: { 'missing:plugin': { command: true } },
+                    },
+                })
+                await vi.waitFor(() => {
+                    expect(error).toHaveBeenCalledWith(
+                        expect.stringContaining('missing:plugin'),
+                        expect.objectContaining({
+                            topic: 'invalid target',
+                            nrchkb: {},
+                        })
+                    )
+                })
+                expect(await command(scenario.read)).toMatchObject({
+                    items: [],
+                })
+                const output = waitForInput<Record<string, any>>(
+                    helper.getNode('results')
+                )
+                node.receive({
+                    payload: scenario.payload,
+                    nrchkb: {
+                        plugins: {
+                            [scenario.plugin.id]: {
+                                command: scenario.readInput,
+                            },
+                        },
+                    },
+                })
+                const reply = await output
+                expect(reply.payload).toEqual(scenario.payload)
+                expect(reply.nrchkb.plugins).toBeUndefined()
+                expect(reply.nrchkb.results[scenario.plugin.id]).toMatchObject({
+                    success: true,
+                    data: scenario.expected,
+                })
+                await vi.waitFor(async () => {
+                    expect(await command(scenario.read)).toMatchObject(
+                        scenario.expectedAdmin
+                    )
+                })
+                const result = await http(
+                    host.childProcess.port,
+                    'GET',
+                    '/accessories'
+                )
+                expect(JSON.stringify(result.body)).toContain(scenario.service)
+                const pid = host.childProcess.pid
+                flow.flow[0].topic = 'plugin-redeploy'
+                await helper.setFlows(flow.flow, 'nodes')
+                await vi.waitFor(
+                    async () => {
+                        expect(
+                            (helper.getNode(flow.serviceId) as any).configured
+                        ).toBe(true)
+                        expect(await command(scenario.read)).toMatchObject(
+                            scenario.expectedAdmin
+                        )
+                    },
+                    { timeout: 5000 }
+                )
+                expect(host.childProcess.pid).toBe(pid)
+                await command(scenario.clear)
+            },
+            15000
+        )
 
     it.each(['legacy', 'service2', 'service2-legacy', 'standalone'] as const)(
         'runs %s handlers in a child and round-trips real HomeKit writes and flow input',

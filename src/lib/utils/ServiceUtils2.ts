@@ -20,6 +20,12 @@ import {
     validatePluginAttachments,
 } from '../../plugins/registry'
 import {
+    detachPlugins,
+    notifyPlugins,
+    pluginInput,
+    pluginRuntime,
+} from '../../plugins/runtime'
+import {
     registerCameraController,
     releaseCameraController,
 } from '../camera/CameraControl'
@@ -29,7 +35,7 @@ import type {
     SessionIdentifier,
 } from '../hap/hap-nodejs'
 import NRCHKBError from '../NRCHKBError'
-import { acceptInput } from '../runtime/CharacteristicState'
+import { acceptInput, writeInput } from '../runtime/CharacteristicState'
 import { valueStore } from '../runtime/ValueStore'
 import { Storage } from '../Storage'
 import type HAPService2ConfigType from '../types/HAPService2ConfigType'
@@ -134,6 +140,7 @@ const buildServiceUtils2 = (node: HAPService2NodeType) => {
     }
 
     type HAPServiceMessage = {
+        nrchkb?: Record<string, unknown>
         payload?: { [key: string]: any }
         hap?: {
             context?: Record<string, unknown>
@@ -388,7 +395,10 @@ const buildServiceUtils2 = (node: HAPService2NodeType) => {
             }
         }
 
-    const onInput = (msg: HAPServiceMessage) => {
+    const applyPayload = (
+        msg: HAPServiceMessage,
+        pending?: Promise<void>[]
+    ) => {
         if (msg.payload) {
             // payload must be an object
             const type = typeof msg.payload
@@ -399,14 +409,6 @@ const buildServiceUtils2 = (node: HAPService2NodeType) => {
             }
         } else {
             log.error('Invalid message (payload missing)')
-            return
-        }
-
-        const topic = node.config.topic ?? node.name
-        if (node.config.filter && msg.topic !== topic) {
-            log.debug(
-                "msg.topic doesn't match configured value and filter is enabled. Dropping message."
-            )
             return
         }
 
@@ -468,18 +470,80 @@ const buildServiceUtils2 = (node: HAPService2NodeType) => {
                     Characteristic[key]
                 )
 
+                if (value === NO_RESPONSE_MSG)
+                    notifyPlugins(node.accessory, characteristic)
+                let done: ((error: unknown) => void) | undefined
+                if (pending)
+                    pending.push(
+                        new Promise<void>((resolve, reject) => {
+                            done = (error) =>
+                                error == null ? resolve() : reject(error)
+                        })
+                    )
                 if (
                     value !== NO_RESPONSE_MSG &&
-                    acceptInput(characteristic, normalizedValue, context)
+                    acceptInput(characteristic, normalizedValue, context, done)
                 )
                     continue
-                if (context !== null) {
+                if (done) {
+                    writeInput(characteristic, normalizedValue, context, done)
+                } else if (context !== null) {
                     characteristic.setValue(normalizedValue, context)
                 } else {
                     characteristic.setValue(normalizedValue)
                 }
             }
         }
+    }
+
+    const onInput = (msg: HAPServiceMessage) => {
+        if (
+            node.config.filter &&
+            msg.topic !== (node.config.topic ?? node.name)
+        ) {
+            log.debug(
+                "msg.topic doesn't match configured value and filter is enabled. Dropping message."
+            )
+            return
+        }
+        if (!msg.nrchkb || !Object.hasOwn(msg.nrchkb, 'plugins'))
+            return applyPayload(msg)
+
+        const { plugins, ...metadata } = msg.nrchkb
+        const reply = { ...msg, nrchkb: metadata }
+        const { payload } = msg
+        if (
+            payload !== undefined &&
+            (!payload || typeof payload !== 'object' || Array.isArray(payload))
+        ) {
+            node.error('Expected a characteristic object in msg.payload', reply)
+            return
+        }
+        const write = async () => {
+            const pending: Promise<void>[] = []
+            // Context is consumed by the ordinary input path. Keep it in the reply.
+            applyPayload({ topic: msg.topic, payload: { ...payload } }, pending)
+            const writes = await Promise.allSettled(pending)
+            for (const result of writes)
+                if (result.status === 'rejected') throw result.reason
+        }
+        void pluginInput(
+            node,
+            plugins,
+            payload === undefined ? undefined : write
+        )
+            .then(({ results, errors }) => {
+                if (node.nrchkbClosing) return
+                metadata.results = results
+                for (const error of errors) node.error(error, reply)
+                const index =
+                    (isLegacyOutputMode() ? 2 : 1) +
+                    Number(node.config.serviceName === 'Camera')
+                node.send([...Array(index).fill(null), reply])
+            })
+            .catch((error) => {
+                if (!node.nrchkbClosing) node.error(String(error), reply)
+            })
     }
 
     const removeCharacteristicListeners = (service?: Service) => {
@@ -507,6 +571,8 @@ const buildServiceUtils2 = (node: HAPService2NodeType) => {
         if (removed) store?.remove(node.id)
         const flushed = store?.flush()
         node.nrchkbClosing = true
+        const detached = detachPlugins(node, removed)
+        if (detached) await detached
 
         if (node.waitForParentTimer) {
             clearTimeout(node.waitForParentTimer)
@@ -540,6 +606,7 @@ const buildServiceUtils2 = (node: HAPService2NodeType) => {
                 } else if (node.service && node.parentService) {
                     // only remove the service if it is not a parent
                     node.accessory.removeService(node.service)
+                    notifyPlugins(node.accessory)
                     node.parentService.removeLinkedService(node.service)
                 }
             }
@@ -574,9 +641,11 @@ const buildServiceUtils2 = (node: HAPService2NodeType) => {
         }
 
         const createAttachContext = (
+            id: string,
             config: unknown
         ): NRCHKBPluginAttachContext => ({
             accessory,
+            runtime: pluginRuntime(node, accessory, id),
             config,
             node,
             RED: node.RED,
@@ -703,20 +772,24 @@ const buildServiceUtils2 = (node: HAPService2NodeType) => {
         }
 
         for (const pluginNode of pluginNodes) {
-            useCameraService(await pluginNode.attach(createAttachContext({})))
+            useCameraService(
+                await pluginNode.attach(
+                    createAttachContext(pluginNode.pluginId ?? '', {})
+                )
+            )
         }
 
         for (const pluginConfig of pluginEntries) {
             const pluginDefinition = getPlugin(pluginConfig.id)
             if (!pluginDefinition) {
                 throw new NRCHKBError(
-                    `Camera plugin "${pluginConfig.id}" is not registered.`
+                    `Plugin "${pluginConfig.id}" is not registered.`
                 )
             }
 
             useCameraService(
                 await pluginDefinition.factory.attach(
-                    createAttachContext(pluginConfig.config)
+                    createAttachContext(pluginConfig.id, pluginConfig.config)
                 )
             )
         }

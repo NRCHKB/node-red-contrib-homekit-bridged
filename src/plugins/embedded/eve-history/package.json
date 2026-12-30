@@ -1,0 +1,25 @@
+{
+    "name": "nrchkb-eve-history",
+    "version": "0.1.0",
+    "description": "Experimental Eve History for NRCHKB Service 2",
+    "main": "dist/register.js",
+    "files": ["dist"],
+    "node-red": {
+        "plugins": {
+            "nrchkb-eve-history": "dist/register.js"
+        }
+    },
+    "scripts": {
+        "build": "tsc -p tsconfig.json",
+        "prepack": "npm run build",
+        "test": "vitest run"
+    },
+    "peerDependencies": {
+        "@homebridge/hap-nodejs": "^2.4.0"
+    },
+    "devDependencies": {
+        "@types/node": "^24.0.0",
+        "typescript": "^7.1.2",
+        "vitest": "^5.1.2"
+    }
+}

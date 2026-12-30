@@ -1,10 +1,12 @@
 import type {
     Accessory,
     CameraController,
+    Characteristic,
     Service,
 } from '@homebridge/hap-nodejs'
 
 export type NRCHKBPluginCapabilities = {
+    commands?: boolean
     camera?: boolean
     snapshots?: boolean
     liveVideo?: boolean
@@ -64,6 +66,16 @@ export type NRCHKBPluginEditorSection = {
 }
 
 export type NRCHKBPluginEditorMetadata = {
+    actions?: {
+        itemsKey?: string
+        title: string
+        buttons: {
+            label: string
+            action: string
+            confirm?: string
+            file?: 'upload' | 'download'
+        }[]
+    }
     defaultConfig?: Record<string, unknown>
     sections: NRCHKBPluginEditorSection[]
 }
@@ -93,7 +105,23 @@ export type NRCHKBPluginConfigEntry<TConfig = unknown> = {
     modified?: boolean
 }
 
+export type PluginHooks = {
+    servicesChanged?: () => void
+    unavailable?: (characteristic: Characteristic) => void
+    input?: (command: unknown, signal: AbortSignal) => unknown
+    admin?: (command: unknown) => unknown
+    detach?: (removed: boolean) => void | Promise<void>
+}
+export type PluginRuntime = {
+    readonly closing: boolean
+    storagePath: () => string
+    warn: (message: string) => void
+    error: (message: string) => void
+    register: (hooks: PluginHooks) => void
+}
+
 export type NRCHKBPluginAttachContext<TConfig = unknown> = {
+    runtime?: PluginRuntime
     accessory: Accessory
     config: TConfig
     configureCameraController?: (controller: CameraController) => void

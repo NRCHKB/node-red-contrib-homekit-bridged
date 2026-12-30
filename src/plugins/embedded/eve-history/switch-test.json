@@ -1,0 +1,49 @@
+{
+    "plugin": {
+        "id": "nrchkb-eve-history:eve-history",
+        "config": {
+            "profile": "switch"
+        }
+    },
+    "clear": {
+        "action": "reset",
+        "confirm": true
+    },
+    "read": {
+        "action": "export"
+    },
+    "payload": {
+        "On": true
+    },
+    "expectedAdmin": {
+        "items": [
+            {
+                "status": 1
+            }
+        ]
+    },
+    "expected": {
+        "records": [
+            {
+                "status": 1
+            }
+        ]
+    },
+    "service": "E863F007",
+    "clearInput": {
+        "reset": {
+            "confirm": true
+        }
+    },
+    "writeInput": {
+        "append": {
+            "status": 1
+        }
+    },
+    "writeResult": {
+        "count": 1
+    },
+    "readInput": {
+        "query": {}
+    }
+}

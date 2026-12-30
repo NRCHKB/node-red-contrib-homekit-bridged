@@ -1,4 +1,5 @@
 import type { NodeAPI } from 'node-red'
+import { embeddedPlugins } from './embedded'
 
 import {
     homebridgeCameraFfmpegPluginFactory,
@@ -11,6 +12,12 @@ import {
 import { NRCHKB_NODE_RED_PLUGIN_TYPE } from './registry'
 
 module.exports = (RED: NodeAPI) => {
+    for (const { metadata, factory } of embeddedPlugins)
+        RED.plugins.registerPlugin(metadata.id, {
+            type: NRCHKB_NODE_RED_PLUGIN_TYPE,
+            metadata,
+            factory,
+        })
     RED.plugins.registerPlugin(homebridgeCameraFfmpegPluginMetadata.id, {
         type: NRCHKB_NODE_RED_PLUGIN_TYPE,
         metadata: homebridgeCameraFfmpegPluginMetadata,

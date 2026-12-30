@@ -450,6 +450,10 @@ Represents one HomeKit service, such as a Switch, Outlet, Lightbulb, Sensor, or 
 
 Plugins add service-specific behavior and render their own configuration fields from registered plugin metadata.
 
+Plugins that accept commands add a **Plugin results** output after the existing outputs. Send one entry per full plugin ID in `msg.nrchkb.plugins`. Each entry requires `command`. Optional fields are `order` (default 100), `onError` (`stop` or `continue`) and `timeout` (100–60000 ms, default 10000).
+
+Negative orders run before `msg.payload` updates and positive orders run afterwards. Omit the payload for commands alone. The result message preserves the payload and replaces the commands with `msg.nrchkb.results` keyed by plugin ID.
+
 ## Advanced Behavior
 
 > [!WARNING]
@@ -484,6 +488,13 @@ To discover valid characteristic names for the selected service, send a test pay
 </script>
 
 <script type="text/javascript">
+    function nrchkbServicePorts(node) {
+        const ports = ['events']
+        if (node.outputMode === 'legacy') ports.push('set')
+        if (node.serviceName === 'Camera') ports.push('snapshot')
+        return ports
+    }
+
     RED.nodes.registerType('homekit-service2', {
         info: function () {
             return this.info ? '' : nrchkbDefaultNodeInfo['homekit-service2']
@@ -671,6 +682,9 @@ To discover valid characteristic names for the selected service, send a test pay
         outputs: 1,
         outputLabels: function (index) {
             const outputMode = this.outputMode || 'events'
+            if (index === nrchkbServicePorts(this).length && index < this.outputs) {
+                return nrchkbText('service.outputPluginResults', 'Plugin results', 'service2')
+            }
 
             if (outputMode === 'legacy') {
                 if (index === 0) {
@@ -1322,6 +1336,63 @@ To discover valid characteristic names for the selected service, send a test pay
                 })
             }
 
+            const renderPluginActions = function (body, plugin, actions) {
+                const panel = $('<details/>').appendTo(body)
+                $('<summary/>').text(actions.title).appendTo(panel)
+                const message = $('<p/>').appendTo(panel)
+                const key = actions.itemsKey || 'items'
+                const call = command => $.ajax({
+                    url: 'nrchkb/plugins/' + encodeURIComponent(node.id) + '/' + encodeURIComponent(plugin.id) + '/command',
+                    method: 'POST', contentType: 'application/json',
+                    data: JSON.stringify(command)
+                })
+                const download = async command => {
+                    const page = await call(command)
+                    const items = page.items
+                    while (items.length < page.total) {
+                        const next = await call({...command, offset: items.length})
+                        if (!next.items.length || next.revision !== page.revision || next.total !== page.total ||
+                            next.filename !== page.filename) throw Error('Data changed during export. Retry.')
+                        items.push(...next.items)
+                    }
+                    const json = JSON.stringify({...page.attributes, [key]: items})
+                    const link = document.createElement('a')
+                    link.href = URL.createObjectURL(new Blob([json], {type:'application/json'}))
+                    link.download = page.filename
+                    link.click()
+                    setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+                }
+                actions.buttons.forEach(button => {
+                    const file = button.file === 'upload' && $('<input/>', {type:'file', accept:'.json'}).appendTo(panel)
+                    $('<button/>', {type:'button', class:'red-ui-button'}).text(button.label).appendTo(panel)
+                        .on('click', async function () {
+                            $(this).prop('disabled', true)
+                            try {
+                                if (button.confirm && !window.confirm(button.confirm)) return
+                                const command = {action: button.action, confirm: Boolean(button.confirm)}
+                                if (button.file === 'download') return await download(command)
+                                if (!file) {
+                                    message.text((await call(command)).message)
+                                    return
+                                }
+                                const selected = file[0].files[0]
+                                if (!selected) throw Error('Choose a JSON file first.')
+                                const data = JSON.parse(await selected.text())
+                                const items = data[key]
+                                if (!Array.isArray(items) || !items.length) throw Error('Invalid or empty file')
+                                for (let i=0; i<items.length; i+=500) {
+                                    const result = await call({...command, data: {...data, [key]: items.slice(i,i+500)}})
+                                    message.text(result.message)
+                                }
+                            } catch (error) {
+                                message.text(error.responseJSON?.error || error.message || 'Plugin request failed')
+                            } finally {
+                                $(this).prop('disabled', false)
+                            }
+                        })
+                })
+            }
+
             const renderPluginEditor = function (body, entry, plugin, section) {
                 const editor = plugin.editor || {}
                 const editorSections = Array.isArray(editor.sections) ? editor.sections : []
@@ -1337,7 +1408,12 @@ To discover valid characteristic names for the selected service, send a test pay
                 }
 
                 editorSections.forEach(function (editorSection) {
-                    if (editorSection.title) {
+                    let target = body
+                    if (typeof editorSection.collapsed === 'boolean') {
+                        target = $('<details/>').prop('open', !editorSection.collapsed).appendTo(body)
+                        $('<summary/>').text(editorSection.title).appendTo(target)
+                    }
+                    if (target === body && editorSection.title) {
                         $('<div/>', {class: 'nrchkb-plugin-overview-name'})
                             .text(editorSection.title)
                             .appendTo(body)
@@ -1346,14 +1422,15 @@ To discover valid characteristic names for the selected service, send a test pay
                     if (editorSection.description) {
                         $('<div/>', {class: 'nrchkb-plugin-empty'})
                             .text(editorSection.description)
-                            .appendTo(body)
+                            .appendTo(target)
                     }
 
                     ;(editorSection.fields || []).forEach(function (field) {
-                        renderPluginField(body, section, field, config)
+                        renderPluginField(target, section, field, config)
                     })
                 })
 
+                if (editor.actions) renderPluginActions(body, plugin, editor.actions)
                 section.data('pluginEntry', $.extend(true, {}, entry, {config}))
                 section.find('[data-plugin-dynamic-select="true"]').each(function () {
                     loadDynamicPluginSelect(section, $(this))
@@ -1831,7 +1908,13 @@ To discover valid characteristic names for the selected service, send a test pay
 
             setPluginEntries(node.plugins)
 
+            const pluginInput = $('#node-input-plugins')
             $.getJSON('nrchkb/plugins', function (plugins) {
+                const commands = new Set(plugins.filter(p => p.capabilities?.commands === true).map(p => p.id))
+                pluginInput.data('hasCommands', function (value, slots) {
+                    return normalizePlugins(value).some(entry => commands.has(entry?.id)) ||
+                        slots.some(id => commands.has(RED.nodes.node(id)?.pluginId))
+                })
                 availablePlugins = plugins.slice().sort(function (left, right) {
                     return getPluginDisplayLabel(left).localeCompare(getPluginDisplayLabel(right), undefined, {
                         numeric: true,
@@ -2050,6 +2133,8 @@ To discover valid characteristic names for the selected service, send a test pay
             }
 
             const newService = !node.serviceName
+            const previousPorts = nrchkbServicePorts(node)
+            const hadCommands = node.outputs > previousPorts.length
             node.serviceName = $(
                 '#node-input-serviceName option:selected',
             ).val()
@@ -2057,6 +2142,8 @@ To discover valid characteristic names for the selected service, send a test pay
             // Node-RED applies matching inputs after oneditsave and tracks config
             // references. Skip empty defaults that were absent in imported flows.
             const pluginsInput = $('#node-input-plugins')
+            const hasCommands = pluginsInput.data('hasCommands')
+            const slots = []
             const plugins = pluginsInput.val() || '[]'
             const original = typeof node.plugins === 'string' ? node.plugins : JSON.stringify(node.plugins || [])
             let pluginsChanged = plugins !== original
@@ -2068,6 +2155,7 @@ To discover valid characteristic names for the selected service, send a test pay
                 const input = $('#node-input-' + slot)
                 const value = input.val()
                 const selected = !value || value === '_ADD_' || value === '_NONE_' ? '' : value
+                if (selected) slots.push(selected)
                 if (!selected && !node[slot]) {
                     input.remove()
                 } else if (selected !== node[slot]) {
@@ -2078,14 +2166,22 @@ To discover valid characteristic names for the selected service, send a test pay
             if (newService || pluginsChanged) {
                 node.pluginSetupComplete = true
             }
-            node.outputs =
-                node.outputMode === 'legacy'
-                    ? node.serviceName === 'Camera'
-                        ? 3
-                        : 2
-                    : node.serviceName === 'Camera'
-                      ? 2
-                      : 1
+            const ports = nrchkbServicePorts(node)
+            // Preserve a saved output if Done precedes the metadata response.
+            const commands = hasCommands ? hasCommands(plugins, slots) : hadCommands
+            if (hadCommands) previousPorts.push('plugins')
+            if (commands) ports.push('plugins')
+            if (!newService && (commands || hadCommands) && previousPorts.join() !== ports.join()) {
+                // Node-RED uses an output map to move existing wires when ports shift.
+                const map = {}
+                previousPorts.forEach((name, i) => { map[i] = ports.indexOf(name) })
+                ports.forEach((name, i) => {
+                    if (!previousPorts.includes(name)) map[name] = i
+                })
+                $('<input/>', {type: 'hidden', id: 'node-input-outputs'})
+                    .val(JSON.stringify(map)).appendTo('#dialog-form')
+            }
+            node.outputs = ports.length
         },
     })
 </script>

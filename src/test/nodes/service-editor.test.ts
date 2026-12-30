@@ -4,6 +4,7 @@ import vm from 'node:vm'
 import { describe, expect, it } from 'vitest'
 
 type RegisteredNode = {
+    outputLabels: (this: Record<string, unknown>, index: number) => string
     oneditprepare: (this: Record<string, unknown>) => void
     oneditsave: (this: Record<string, unknown>) => boolean | void
 }
@@ -22,7 +23,13 @@ const loadEditorDefinition = (filename: string, nodeType: string) => {
         string,
         { attr?: Record<string, string>; val: string }
     > = {}
-    const jqueryStub = (selector: string) => ({
+    const data = new Map<string, unknown>()
+    let pluginCallback: ((plugins: unknown[]) => void) | undefined
+    const jqueryStub = (selector: string, attrs?: { id?: string }) => ({
+        data: (name: string, value?: unknown) => {
+            if (value !== undefined) data.set(selector + name, value)
+            return data.get(selector + name)
+        },
         addClass: () => jqueryStub(selector),
         attr: (name: string) => editorValues[selector]?.attr?.[name],
         hide: () => jqueryStub(selector),
@@ -39,6 +46,7 @@ const loadEditorDefinition = (filename: string, nodeType: string) => {
         on: () => jqueryStub(selector),
         text: () => jqueryStub(selector),
         val: (value?: string) => {
+            if (attrs?.id) selector = '#' + attrs.id
             if (value !== undefined) {
                 editorValues[selector] = {
                     ...(editorValues[selector] ?? {}),
@@ -53,7 +61,11 @@ const loadEditorDefinition = (filename: string, nodeType: string) => {
 
     const context = vm.createContext({
         structuredClone,
-        $: Object.assign(jqueryStub, { getJSON: () => undefined }),
+        $: Object.assign(jqueryStub, {
+            getJSON: (url: string, callback: (plugins: unknown[]) => void) => {
+                if (url === 'nrchkb/plugins') pluginCallback = callback
+            },
+        }),
         document: { getElementById: () => null },
         appendNRCHKBLogLevelRow: () => undefined,
         nrchkbMountValues: () => undefined,
@@ -62,6 +74,7 @@ const loadEditorDefinition = (filename: string, nodeType: string) => {
         sortSelectOptionsByLabel: () => undefined,
         RED: {
             nodes: {
+                node: (id: string) => ({ pluginId: id }),
                 filterNodes: () => [],
                 subflow: () => undefined,
                 getType: (type: string) => registeredNodes[type],
@@ -88,6 +101,7 @@ const loadEditorDefinition = (filename: string, nodeType: string) => {
 
     return {
         definition: registeredNodes[nodeType],
+        loadPlugins: (plugins: unknown[]) => pluginCallback?.(plugins),
         setEditorValues: (
             values: Record<
                 string,
@@ -101,6 +115,93 @@ const loadEditorDefinition = (filename: string, nodeType: string) => {
 }
 
 describe('service node editor', () => {
+    it.each([
+        ['Switch', 'events', 1],
+        ['Switch', 'legacy', 2],
+        ['Camera', 'events', 2],
+        ['Camera', 'legacy', 3],
+    ] as const)(
+        'appends a single command output after %s %s ports',
+        (serviceName, outputMode, base) => {
+            const { definition, setEditorValues, loadPlugins, getEditorValue } =
+                loadEditorDefinition(
+                    'build/nodes/service2.html',
+                    'homekit-service2'
+                )
+            const node = { serviceName, outputMode, outputs: base }
+            const values = {
+                '#node-input-serviceName option:selected': { val: serviceName },
+                '#node-input-outputMode': { val: outputMode },
+            }
+            setEditorValues({ ...values })
+            definition.oneditprepare.call(node)
+            loadPlugins([
+                {
+                    id: 'pkg:a',
+                    displayName: 'First',
+                    capabilities: { commands: true },
+                },
+                {
+                    id: 'pkg:b',
+                    displayName: 'Second',
+                    capabilities: { commands: true },
+                },
+            ])
+            setEditorValues({
+                ...values,
+                '#node-input-plugins': {
+                    val: '[{"id":"pkg:a"},{"id":"pkg:b"}]',
+                },
+            })
+            definition.oneditsave.call(node)
+            expect(node.outputs).toBe(base + 1)
+            expect(definition.outputLabels.call(node, base)).toBe(
+                'service.outputPluginResults'
+            )
+            if (serviceName === 'Camera')
+                expect(definition.outputLabels.call(node, base - 1)).toBe(
+                    'service.outputCameraSnapshot'
+                )
+            setEditorValues({
+                ...values,
+                '#node-input-plugin1': { val: 'pkg:a' },
+            })
+            definition.oneditsave.call(node)
+            expect(node.outputs).toBe(base + 1)
+            setEditorValues({
+                ...values,
+                '#node-input-plugins': { val: '[{"id":"pkg:other"}]' },
+            })
+            definition.oneditsave.call(node)
+            expect(node.outputs).toBe(base)
+            expect(
+                JSON.parse(getEditorValue('#node-input-outputs')!)[base]
+            ).toBe(-1)
+        }
+    )
+
+    it('moves snapshot and plugin wires when changing mode before plugin metadata arrives', () => {
+        const { definition, setEditorValues, getEditorValue } =
+            loadEditorDefinition(
+                'build/nodes/service2.html',
+                'homekit-service2'
+            )
+        const node = { serviceName: 'Camera', outputMode: 'events', outputs: 3 }
+        setEditorValues({
+            '#node-input-serviceName option:selected': { val: 'Camera' },
+            '#node-input-outputMode': { val: 'legacy' },
+            '#node-input-plugins': { val: '[{"id":"pkg:a"}]' },
+        })
+        definition.oneditsave.call(node)
+        expect(node.outputs).toBe(4)
+        expect(JSON.parse(getEditorValue('#node-input-outputs')!)).toEqual({
+            0: 0,
+            1: 2,
+            2: 3,
+            set: 1,
+        })
+    })
+
     it('keeps an imported Service 2 switch unchanged on open and Done', () => {
         const { definition, setEditorValues, getEditorValue } =
             loadEditorDefinition(

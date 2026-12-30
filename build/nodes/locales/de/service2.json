@@ -192,6 +192,7 @@
             "migrationPreparedNotify": "Migration vorbereitet. Klicken Sie auf Done, dann Deploy.",
             "outputCameraSnapshot": "Kamera-Snapshot",
             "outputEvents": "Ereignisse",
+            "outputPluginResults": "Plugin-Ergebnisse",
             "outputMode": "Ausgabemodus",
             "outputOnChange": "onChange",
             "outputOnSet": "onSet",

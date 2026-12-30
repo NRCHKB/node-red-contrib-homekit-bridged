@@ -1,8 +1,8 @@
 import { loggerSetup } from '@nrchkb/logger'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-
 import { version } from '../../../package.json'
 import EveCharacteristics from '../../lib/hap/eve-app/EveCharacteristics'
+import type { PluginRuntime } from '../../plugins/registry/types'
 import {
     accessoryCategoriesResponse,
     serviceTypesResponse,
@@ -247,6 +247,40 @@ describe('api', () => {
             {}
         )
         expect(customConfigGet.body).toHaveProperty('customCharacteristics')
+    })
+
+    it('routes plugin management to the deployed instance or its worker', async () => {
+        const local = {}
+        const runtime: PluginRuntime =
+            require('../../../build/plugins/runtime').pluginRuntime(
+                local,
+                {},
+                'fixture'
+            )
+        const command = vi.fn().mockResolvedValue({ count: 2 })
+        runtime.register({ admin: command })
+        const rpc = vi.fn().mockResolvedValue({ count: 3 })
+        const { RED, routes } = createRouteHarness({
+            local,
+            worker: { id: 'worker', hostNode: { childProcess: { rpc } } },
+        })
+        APIFactory(RED as never).init()
+        const request = (id: string) =>
+            invokeRoute(
+                routes.post.get('/nrchkb/plugins/:id/:pluginId/command'),
+                {
+                    params: { id, pluginId: 'fixture' },
+                    body: { stats: true },
+                }
+            )
+        expect((await request('local')).body).toEqual({ count: 2 })
+        expect((await request('worker')).body).toEqual({ count: 3 })
+        expect(rpc).toHaveBeenCalledWith('plugin-command', {
+            pluginId: 'fixture',
+            id: 'worker',
+            command: { stats: true },
+        })
+        expect((await request('absent')).statusCode).toBe(400)
     })
 
     it('migrates one node through the migration API', async () => {

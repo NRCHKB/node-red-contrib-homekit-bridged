@@ -10,6 +10,7 @@ import type express from 'express'
 import type { NodeAPI } from 'node-red'
 import { registerEmbeddedPlugins } from '../plugins/embedded'
 import { listPlugins, registerNodeRedPlugins } from '../plugins/registry'
+import { pluginCommand } from '../plugins/runtime'
 import { catalogue } from './CharacteristicCatalogue'
 import EveCharacteristics from './hap/eve-app/EveCharacteristics'
 import { migrateFlow, migrateNode } from './migration/NodeMigration'
@@ -372,6 +373,28 @@ const buildAPI = (RED: NodeAPI) => {
             }
         )
 
+        RED.httpAdmin.post(
+            '/nrchkb/plugins/:id/:pluginId/command',
+            RED.auth.needsPermission('nrchkb.write'),
+            async (req: express.Request, res: express.Response) => {
+                try {
+                    const node = RED.nodes.getNode(String(req.params.id)) as
+                        | HAPServiceNodeType
+                        | undefined
+                    if (!node) throw Error('Deploy the service first')
+                    const pluginId = String(req.params.pluginId)
+                    const result = node.hostNode?.childProcess
+                        ? await node.hostNode.childProcess.rpc(
+                              'plugin-command',
+                              { pluginId, id: node.id, command: req.body }
+                          )
+                        : await pluginCommand(node, pluginId, req.body)
+                    res.json(result)
+                } catch (e) {
+                    res.status(400).json({ error: String(e) })
+                }
+            }
+        )
         RED.httpAdmin.post(
             '/nrchkb/migration/node',
             RED.auth.needsPermission('nrchkb.write'),
