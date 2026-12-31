@@ -54,11 +54,21 @@ const getEditorI18nKeys = (): string[] => {
 const getDynamicEditorKeys = (): string[] => {
     const keys = new Set<string>()
 
-    readNodeHtmlFiles().forEach((content) => {
-        for (const match of content.matchAll(/nrchkbText\('([^']+)'\s*,/g)) {
-            keys.add(match[1])
-        }
+    const modules = ['service', 'sidebar'].flatMap((dir) => {
+        const root = join('src/editor', dir)
+        return readdirSync(root)
+            .filter((file) => file.endsWith('.ts'))
+            .map((file) => readFileSync(join(root, file), 'utf8'))
     })
+    readNodeHtmlFiles()
+        .concat(modules)
+        .forEach((content) => {
+            for (const match of content.matchAll(
+                /nrchkbText\(\s*'([^']+)'\s*,/g
+            )) {
+                keys.add(match[1])
+            }
+        })
 
     return [...keys].sort()
 }
@@ -119,10 +129,10 @@ describe('node editor locales', () => {
         ).toBe(true)
     })
 
-    it('localizes the NRCHKB sidebar tab label', () => {
-        const nrchkbHtml = readFileSync(join(nodesRoot, 'nrchkb.html'), 'utf8')
-
-        expect(nrchkbHtml).toContain("label: 'NRCHKB'")
+    it('ships the NRCHKB tab label in the built sidebar', () => {
+        expect(readFileSync('resources/sidebar.js', 'utf8')).toMatch(
+            /label:\s*['"]NRCHKB['"]/
+        )
     })
 
     it('defines advertiser recommendation editor messages', () => {

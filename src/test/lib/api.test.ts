@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { loggerSetup } from '@nrchkb/logger'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { version } from '../../../package.json'
@@ -150,6 +153,46 @@ loggerSetup({
 })
 
 describe('api', () => {
+    it('rejects a stale consent revision and previews without changing approval', async () => {
+        const { RED, routes } = createRouteHarness()
+        const userDir = mkdtempSync(join(tmpdir(), 'nrchkb-consent-'))
+        const publish = vi.fn()
+        Object.assign(RED, { settings: { userDir }, comms: { publish } })
+        const {
+            registerTelemetry,
+        } = require('../../../build/lib/api/Telemetry')
+        const { stopTelemetryService } = require('../../../build/lib/Telemetry')
+        try {
+            const telemetry = registerTelemetry({
+                RED,
+                version: 'test',
+                log: { debug: vi.fn() },
+            })
+            const route = routes.post.get('/nrchkb/telemetry/consent')
+            await invokeRoute(route, {
+                body: { expectedRevision: 0, scopes: { nrchkb_version: true } },
+            })
+            const response = await invokeRoute(route, {
+                body: { expectedRevision: 0, scopes: {} },
+            })
+            expect(response.statusCode).toBe(409)
+            expect(response.body).toMatchObject({
+                revision: 1,
+                scopes: { nrchkb_version: true },
+            })
+            expect(publish).toHaveBeenCalledOnce()
+            const preview = await invokeRoute(
+                routes.post.get('/nrchkb/telemetry/preview'),
+                { body: { scopes: { usage_counts: true } } }
+            )
+            expect(preview.body).toMatchObject({ properties: { nodes: {} } })
+            expect(telemetry.getState().scopes.usage_counts).toBe(false)
+        } finally {
+            stopTelemetryService()
+            rmSync(userDir, { recursive: true, force: true })
+        }
+    })
+
     beforeEach(() => vi.stubEnv('NRCHKB_EXPERIMENTAL', 'true'))
     afterEach(() => {
         vi.useRealTimers()

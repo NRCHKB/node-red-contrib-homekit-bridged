@@ -6,6 +6,7 @@ import { Characteristic, HAPStorage, Service } from '@homebridge/hap-nodejs'
 import { registerEmbeddedPlugins } from '../../plugins/embedded'
 import { pluginCommand } from '../../plugins/runtime'
 import { Storage } from '../Storage'
+import { WorkerCounters } from '../telemetry/MessageCounters'
 import { setDefaultLogLevel } from '../utils/LogUtils'
 import { eventOnly, managed, type StateChannel } from './CharacteristicState'
 import {
@@ -30,12 +31,14 @@ class HostRuntime {
     private readonly tracked = new Set<string>()
     private readonly scheduled = new Map<string, NodeJS.Immediate>()
     private watch?: NodeJS.Timeout
-    private telemetryTimer?: NodeJS.Timeout
-    private telemetryHapEvents = 0
-    private readonly telemetryListeners = new Map<
-        any,
-        { get: () => void; set: () => void }
-    >()
+    private readonly counters = new WorkerCounters((epoch, hapEvents) => {
+        if (!process.connected) return
+        try {
+            this.send({ kind: 'telemetry', epoch, hapEvents })
+        } catch {
+            /* Dropped samples must never interrupt HAP. */
+        }
+    })
     private stopping = false
     private shutdownTask?: Promise<void>
     private sendingBytes = 0
@@ -203,33 +206,6 @@ class HostRuntime {
         }, 10)
     }
 
-    private flushTelemetry() {
-        if (this.telemetryHapEvents <= 0 || !process.connected) return
-        const hapEvents = this.telemetryHapEvents
-        this.telemetryHapEvents = 0
-        try {
-            this.send({ kind: 'telemetry', hapEvents })
-        } catch {
-            // Best-effort counter flush; never crash host worker for telemetry.
-        }
-    }
-
-    private attachTelemetryListeners(node: any) {
-        if (!node.service?.characteristics) return
-        for (const characteristic of node.service.characteristics) {
-            if (this.telemetryListeners.has(characteristic)) continue
-            const onEvent = () => {
-                this.telemetryHapEvents += 1
-            }
-            characteristic.on('get', onEvent)
-            characteristic.on('set', onEvent)
-            this.telemetryListeners.set(characteristic, {
-                get: onEvent,
-                set: onEvent,
-            })
-        }
-    }
-
     private trackServices() {
         let waiting = false
         for (const [id, node] of this.nodes) {
@@ -267,9 +243,7 @@ class HostRuntime {
                     )
                 }
                 this.tracked.add(id)
-                this.attachTelemetryListeners(node)
                 node.childStateListener = () => {
-                    this.telemetryHapEvents += 1
                     this.scheduleState(node)
                 }
                 node.accessory.on(
@@ -384,8 +358,6 @@ class HostRuntime {
         for (const definition of options.dependencies)
             this.construct(definition)
         for (const definition of options.services) this.construct(definition)
-        this.telemetryTimer = setInterval(() => this.flushTelemetry(), 60000)
-        this.telemetryTimer.unref?.()
         this.ensureWatching()
         this.send({ kind: 'booted' })
     }
@@ -428,16 +400,8 @@ class HostRuntime {
 
     private async dispose(removed: boolean) {
         clearInterval(this.watch)
-        if (this.telemetryTimer) {
-            clearInterval(this.telemetryTimer)
-            this.telemetryTimer = undefined
-        }
-        this.flushTelemetry()
-        for (const [characteristic, listeners] of this.telemetryListeners) {
-            characteristic.removeListener?.('get', listeners.get)
-            characteristic.removeListener?.('set', listeners.set)
-        }
-        this.telemetryListeners.clear()
+        this.counters.flush()
+        this.counters.configure(0)
         for (const timer of this.scheduled.values()) clearImmediate(timer)
         this.scheduled.clear()
         const ids = [...this.nodes.keys()]
@@ -454,6 +418,8 @@ class HostRuntime {
         if (this.stopping && message.kind !== 'shutdown')
             throw new Error('Child host is closing')
         switch (message.kind) {
+            case 'rateConsent':
+                return this.counters.configure(message.epoch)
             case 'bootstrap':
                 return this.bootstrap(message.options)
             case 'input':

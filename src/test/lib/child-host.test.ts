@@ -174,6 +174,40 @@ describe('isolated host processes with real HAP sockets', () => {
         return { host, node, id: `${hapAccessory.aid}.${on.iid}`, flow }
     }
 
+    it('counts only remote requests after a running worker receives rate consent', async () => {
+        const { host, node, id } = await load('service2')
+        const worker = host.childProcess
+        const read = () => http(worker.port, 'GET', '/characteristics?id=' + id)
+        const userDir = await mkdtemp(
+            path.join(require('node:os').tmpdir(), 'nrchkb-rate-')
+        )
+        directories.push(userDir)
+        const {
+            initTelemetryService,
+            stopTelemetryService,
+        } = require('../../../build/lib/Telemetry')
+        const telemetry = initTelemetryService({
+            RED: {},
+            userDir,
+            nrchkbVersion: 'test',
+            sendEvent: vi.fn(),
+        })
+        try {
+            await read()
+            telemetry.updateConsent({ daily_message_rate: true })
+            await worker.rpc('status', { id: node.id })
+            node.receive({ payload: { On: true } })
+            expect((await read()).code).toBe(200)
+            await helper.unload()
+            expect(telemetry.getCounters()).toMatchObject({
+                hapEvents: 1,
+                flowMessages: 1,
+            })
+        } finally {
+            stopTelemetryService()
+        }
+    })
+
     for (const scenario of pluginScenarios)
         it.each(['service2', 'standalone', 'service2-legacy'] as const)(
             scenario.plugin.id + ' in isolated %s',

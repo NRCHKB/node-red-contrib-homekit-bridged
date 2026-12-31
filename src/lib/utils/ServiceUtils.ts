@@ -13,14 +13,18 @@ import {
     HapStatusError,
     type Service,
 } from '@homebridge/hap-nodejs'
-import {
-    configureCamera,
-    releaseCameraController,
-} from '../camera/CameraControl'
+import { configureCamera } from '../camera/CameraControl'
 import type { HAPConnection } from '../hap/hap-nodejs'
 import NRCHKBError from '../NRCHKBError'
-import { acceptInput } from '../runtime/CharacteristicState'
-import { valueStore } from '../runtime/ValueStore'
+import {
+    characteristicInput,
+    describeContext,
+} from '../runtime/CharacteristicInput'
+import {
+    serviceLifecycle,
+    updateServiceStatus,
+} from '../runtime/ServiceLifecycle'
+import { createServiceCloseHandler } from '../runtime/ServiceSubscriptions'
 import type HAPServiceConfigType from '../types/HAPServiceConfigType'
 import type HAPServiceNodeType from '../types/HAPServiceNodeType'
 import { scopedLogger } from './LogUtils'
@@ -42,39 +46,10 @@ const buildAdaptiveLightingOptions = (
             : undefined,
 })
 
-const describeContext = (context: unknown): string => {
-    if (context === null) {
-        return 'null'
-    }
-
-    if (context === undefined) {
-        return 'undefined'
-    }
-
-    const type = typeof context
-    if (type !== 'object') {
-        return String(context)
-    }
-
-    if (Array.isArray(context)) {
-        return `Array(${context.length})`
-    }
-
-    const keys = Object.keys(context as Record<string, unknown>)
-    return keys.length > 0
-        ? `Object(${keys.slice(0, 5).join(',')}${keys.length > 5 ? ',...' : ''})`
-        : 'Object'
-}
-
-const describeSupported = (supported: Set<string>): string =>
-    Array.from(supported).join("', '")
-
 const buildServiceUtils = (node: HAPServiceNodeType) => {
     const log = scopedLogger('NRCHKB', 'ServiceUtils', node.config.name, node)
 
     const { Service, Characteristic } = require('@homebridge/hap-nodejs')
-
-    const NO_RESPONSE_MSG = 'NO_RESPONSE'
 
     const prepareHapData = (context?: any, connection?: HAPConnection) => {
         const hap: { [key: string]: any } = {}
@@ -154,35 +129,8 @@ const buildServiceUtils = (node: HAPServiceNodeType) => {
             msg.hap.oldValue = oldValue
         }
 
-        msg.hap.reachable = node.reachable ?? node.parentNode?.reachable
-
-        if (msg.hap.reachable === false) {
-            ;[node, ...(node.childNodes ?? [])].forEach((n) => {
-                n.nodeStatusUtils.setStatus({
-                    fill: 'red',
-                    shape: 'ring',
-                    text: 'Not reachable',
-                    type: 'NO_RESPONSE',
-                })
-            })
-        } else {
-            msg.hap.newValue = newValue
-
-            node.nodeStatusUtils.setStatus(
-                {
-                    fill: 'yellow',
-                    shape: 'dot',
-                    text: `${key}: ${newValue}`,
-                },
-                3000
-            )
-
-            node.childNodes?.forEach((n) => {
-                n.nodeStatusUtils.clearStatusByType('NO_RESPONSE')
-            })
-            node.parentNode?.nodeStatusUtils.clearStatusByType('NO_RESPONSE')
-        }
-
+        msg.hap.reachable = updateServiceStatus(node, `${key}: ${newValue}`)
+        if (msg.hap.reachable !== false) msg.hap.newValue = newValue
         log.debug(`${node.name} received ${key} : ${newValue}`)
 
         if (
@@ -259,81 +207,9 @@ const buildServiceUtils = (node: HAPServiceNodeType) => {
             }
         }
 
+    const input = characteristicInput(node, log)
     const onInput = (msg: Record<string, any>) => {
-        if (msg.payload) {
-            // payload must be an object
-            const type = typeof msg.payload
-
-            if (type !== 'object') {
-                log.error(`Invalid payload type: ${type}`)
-                return
-            }
-        } else {
-            log.error('Invalid message (payload missing)')
-            return
-        }
-
-        const topic = node.config.topic ?? node.name
-        if (node.config.filter && msg.topic !== topic) {
-            log.debug(
-                "msg.topic doesn't match configured value and filter is enabled. Dropping message."
-            )
-            return
-        }
-
-        let context: any = null
-        if (msg.payload.Context) {
-            context = msg.payload.Context
-            delete msg.payload.Context
-        }
-
-        node.topic_in = msg.topic ?? ''
-
-        for (const key in msg.payload) {
-            if (!Object.hasOwn(msg.payload, key)) {
-                continue
-            }
-
-            if (!node.supported.has(key)) {
-                if (
-                    key === 'AdaptiveLightingController' &&
-                    node.adaptiveLightingController
-                ) {
-                    const value = msg.payload?.[key]
-                    const event = value?.event
-
-                    if (event === 'disable') {
-                        node.adaptiveLightingController?.disableAdaptiveLighting()
-                    }
-                } else {
-                    log.error(
-                        `Instead of '${key}' try one of these characteristics: '${describeSupported(node.supported)}'`
-                    )
-                }
-            } else {
-                const value = msg.payload?.[key]
-                const normalizedValue =
-                    value === NO_RESPONSE_MSG ? false : value
-
-                const parentNode = node.parentNode ?? node
-                parentNode.reachable = value !== NO_RESPONSE_MSG
-
-                const characteristic = node.service.getCharacteristic(
-                    Characteristic[key]
-                )
-
-                if (
-                    value !== NO_RESPONSE_MSG &&
-                    acceptInput(characteristic, normalizedValue, context)
-                )
-                    continue
-                if (context !== null) {
-                    characteristic.setValue(normalizedValue, context)
-                } else {
-                    characteristic.setValue(normalizedValue)
-                }
-            }
-        }
+        if (input.matchesTopic(msg)) input.applyPayload(msg)
     }
 
     // A deleted or replaced service takes its Adaptive Lighting controller with
@@ -359,76 +235,11 @@ const buildServiceUtils = (node: HAPServiceNodeType) => {
         }
     }
 
-    const onClose = async (removed: boolean, done: () => void) => {
-        const store = node.stateChannel ? undefined : valueStore(node.RED)
-        if (removed) store?.remove(node.id)
-        const flushed = store?.flush()
-        if (node.waitForParentTimer) {
-            clearTimeout(node.waitForParentTimer)
-            node.waitForParentTimer = undefined
-        }
-
-        Object.values(node.publishTimers).forEach((timer) => {
-            clearTimeout(timer)
-        })
-        node.publishTimers = {}
-
-        const characteristics = node.service
-            ? node.service.characteristics.concat(
-                  node.service.optionalCharacteristics
-              )
-            : []
-
-        characteristics.forEach((characteristic) => {
-            // cleanup all node specific listeners
-            if (node.onCharacteristicGet) {
-                characteristic.removeListener('get', node.onCharacteristicGet)
-            }
-            if (node.onCharacteristicSet) {
-                characteristic.removeListener('set', node.onCharacteristicSet)
-            }
-            if (node.onCharacteristicChange) {
-                characteristic.removeListener(
-                    'change',
-                    node.onCharacteristicChange
-                )
-            }
-        })
-
-        if (node.config.isParent && node.accessory && node.onIdentify) {
-            // remove identify listener to prevent errors with undefined values
-            node.accessory.removeListener('identify', node.onIdentify)
-        }
-
-        try {
-            if (node.cameraController)
-                await releaseCameraController(node, removed)
-            if (removed && node.accessory) {
-                // This node has been deleted
-                removeAdaptiveLightingController()
-
-                if (node.config.isParent) {
-                    // remove accessory from the bridge
-                    node.hostNode.host.removeBridgedAccessories([
-                        node.accessory,
-                    ])
-                    await node.accessory.destroy()
-                } else if (node.service && node.parentService) {
-                    // only remove the service if it is not a parent
-                    node.accessory.removeService(node.service)
-                    node.parentService.removeLinkedService(node.service)
-                }
-            }
-        } catch (error) {
-            log.error(`Service cleanup failed: ${error}`)
-        } finally {
-            // Clean up any pending status timeouts
-            node.nodeStatusUtils.cleanup()
-
-            if (flushed) await flushed
-            done()
-        }
-    }
+    const onClose = createServiceCloseHandler(
+        node,
+        log,
+        removeAdaptiveLightingController
+    )
 
     const getOrCreate = (
         accessory: Accessory,
@@ -467,63 +278,11 @@ const buildServiceUtils = (node: HAPServiceNodeType) => {
             return service
         }
 
-        const ServiceConstructor = Service[serviceInformation.serviceName]
-
-        if (typeof ServiceConstructor !== 'function') {
-            throw new NRCHKBError(
-                `Unknown HomeKit service "${serviceInformation.serviceName}".`
-            )
-        }
-
-        const newService = new ServiceConstructor(
-            serviceInformation.name,
-            serviceInformation.UUID
+        return lifecycle.ensureService(
+            accessory,
+            serviceInformation,
+            parentService
         )
-        log.debug(
-            `Looking for service with UUID ${serviceInformation.UUID} ...`
-        )
-
-        // search for a service with the same subtype
-        let service: Service | undefined = accessory.services.find(
-            (service) => {
-                return newService.subtype === service.subtype
-            }
-        )
-
-        if (service && newService.UUID !== service.UUID) {
-            // if the UUID and therefore the type changed, the whole service
-            // will be replaced
-            log.debug('... service type changed! Removing the old service.')
-            removeAdaptiveLightingController()
-            accessory.removeService(service)
-            service = undefined
-        }
-
-        if (!service) {
-            // if no matching service was found or the type changed, then a new
-            // service will be added
-            log.debug(
-                `... didn't find it. Adding new ${serviceInformation.serviceName} service.`
-            )
-
-            service = accessory.addService(newService)
-        } else {
-            // if a service with the same UUID and subtype was found, it will
-            // be updated and used
-            log.debug('... found it! Updating it.')
-            service
-                .getCharacteristic(Characteristic.Name)
-                .setValue(serviceInformation.name)
-        }
-
-        if (parentService) {
-            if (service) {
-                log.debug('... and linking service to parent.')
-                parentService.addLinkedService(service)
-            }
-        }
-
-        return service ?? newService
     }
 
     const configureCameraSource = (
@@ -545,71 +304,11 @@ const buildServiceUtils = (node: HAPServiceNodeType) => {
         }
     }
 
-    const waitForParent = () => {
-        log.debug('Waiting for Parent Service')
-
-        return new Promise((resolve) => {
-            node.nodeStatusUtils.setStatus({
-                fill: 'blue',
-                shape: 'dot',
-                text: 'Waiting for Parent Service',
-            })
-
-            const checkAndWait = () => {
-                const parentNode: HAPServiceNodeType = node.RED.nodes.getNode(
-                    node.config.parentService
-                ) as HAPServiceNodeType
-
-                if (parentNode?.configured) {
-                    node.waitForParentTimer = undefined
-                    resolve(parentNode)
-                } else {
-                    node.waitForParentTimer = setTimeout(checkAndWait, 1000)
-                }
-            }
-            checkAndWait()
-        }).catch((error) => {
-            log.error(`Waiting for Parent Service failed due to: ${error}`)
-            throw new NRCHKBError(error)
-        })
-    }
-
-    const handleWaitForSetup = (
-        config: HAPServiceConfigType,
-        msg: Record<string, any>,
-        resolve: (newConfig: HAPServiceConfigType) => void
-    ) => {
-        if (node.setupDone) {
-            return
-        }
-
-        if (
-            msg &&
-            Object.hasOwn(msg, 'payload') &&
-            msg.payload &&
-            typeof msg.payload === 'object' &&
-            Object.hasOwn(msg.payload, 'nrchkb') &&
-            msg.payload.nrchkb &&
-            typeof msg.payload.nrchkb === 'object' &&
-            Object.hasOwn(msg.payload.nrchkb, 'setup')
-        ) {
-            node.setupDone = true
-
-            const newConfig = {
-                ...config,
-                ...msg.payload.nrchkb.setup,
-            }
-
-            node.removeListener('input', node.handleWaitForSetup)
-
-            resolve(newConfig)
-        } else {
-            log.error(
-                'Invalid message (required {"payload":{"nrchkb":{"setup":{}}}})'
-            )
-        }
-    }
-
+    const lifecycle = serviceLifecycle(
+        node,
+        log,
+        removeAdaptiveLightingController
+    )
     const configureAdaptiveLightning = () => {
         if (
             node.service.UUID === Service.Lightbulb.UUID &&
@@ -685,12 +384,10 @@ const buildServiceUtils = (node: HAPServiceNodeType) => {
         onInput,
         onClose,
         removeAdaptiveLightingController,
-        waitForParent,
-        handleWaitForSetup,
+        ...lifecycle,
         configureAdaptiveLightning,
     }
 }
-
 ;(
     buildServiceUtils as typeof buildServiceUtils & {
         buildAdaptiveLightingOptions: typeof buildAdaptiveLightingOptions

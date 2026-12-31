@@ -22,5 +22,5 @@
         "noEmit": true,
         "types": []
     },
-    "include": ["src/editor"]
+    "include": ["src/editor/characteristics"]
 }

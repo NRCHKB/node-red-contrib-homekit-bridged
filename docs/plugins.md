@@ -43,7 +43,7 @@ The host checks every target and command envelope before executing anything. An 
 | `onError` | `'stop'` | Stop remaining steps on failure or use `'continue'` to proceed. Completed changes remain in effect.                                         |
 | `timeout` | `10000`  | Integer milliseconds from 100 to 60000 per command. A timeout follows `onError`. Late results are ignored. Cancellation is cooperative.     |
 
-Steps run sequentially within a message. The host waits for HAP write callbacks at order zero. Omit `msg.payload` to run commands alone. Messages without `msg.nrchkb.plugins` use regular Service 2 processing.
+Steps run sequentially within a message. The host waits for HAP write callbacks at order zero. An unsupported characteristic, expired callback or failed write stops later commands and marks them as skipped. Completed writes are not rolled back. Omit `msg.payload` to run commands alone. Messages without `msg.nrchkb.plugins` use regular Service 2 processing.
 
 Attaching a command-capable plugin appends one **Plugin results** output after the event and camera outputs. It sends one combined reply, preserving the original payload and unrelated fields. The host removes `msg.nrchkb.plugins` and writes each result to `msg.nrchkb.results[pluginId]`.
 

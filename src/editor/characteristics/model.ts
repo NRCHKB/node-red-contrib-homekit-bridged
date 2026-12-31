@@ -1,3 +1,7 @@
+import {
+    matchesConstraints,
+    type ValueConstraints,
+} from '../../shared/CharacteristicValidation'
 import { isDynamic, Variable } from './template-json'
 import {
     type CatalogueEntry,
@@ -183,54 +187,9 @@ export function problem(
         'invalid',
         'Default does not match the effective properties.'
     )
-    if (props.format === 'bool') {
-        return typeof defaultValue === 'boolean' ? '' : error
-    }
-    if (props.format === 'string') {
-        const maxLen = typeof props.maxLen === 'number' ? props.maxLen : 64
-        return typeof defaultValue === 'string' && defaultValue.length <= maxLen
-            ? ''
-            : error
-    }
-    if (isBinaryFormat(props.format)) return ''
-
-    if (
-        typeof defaultValue !== 'number' ||
-        !Number.isFinite(defaultValue) ||
-        (props.format !== 'float' && !Number.isSafeInteger(defaultValue))
-    ) {
-        return error
-    }
-    if (
-        typeof props.format === 'string' &&
-        props.format.startsWith('uint') &&
-        (defaultValue < 0 || defaultValue >= 2 ** Number(props.format.slice(4)))
-    ) {
-        return error
-    }
-    if (
-        props.format === 'int' &&
-        (defaultValue < -2147483648 || defaultValue > 2147483647)
-    ) {
-        return error
-    }
-    if (
-        (props.minValue !== undefined &&
-            defaultValue < Number(props.minValue)) ||
-        (props.maxValue !== undefined &&
-            defaultValue > Number(props.maxValue)) ||
-        (Array.isArray(props.validValues) &&
-            !props.validValues.includes(defaultValue)) ||
-        (Array.isArray(props.validValueRanges) &&
-            (defaultValue < props.validValueRanges[0] ||
-                defaultValue > props.validValueRanges[1]))
-    ) {
-        return error
-    }
-    if (typeof props.minStep === 'number' && !isDynamic(props.minValue)) {
-        const min = typeof props.minValue === 'number' ? props.minValue : 0
-        const steps = (defaultValue - min) / props.minStep
-        if (Math.abs(steps - Math.round(steps)) > 1e-7) return error
-    }
-    return ''
+    const resolved = Object.fromEntries(
+        Object.entries(props).filter(([, value]) => !isDynamic(value))
+    ) as ValueConstraints
+    if (isDynamic(props.minValue)) delete resolved.minStep
+    return matchesConstraints(resolved, defaultValue) ? '' : error
 }

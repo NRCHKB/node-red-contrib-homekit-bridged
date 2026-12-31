@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import vm from 'node:vm'
 import { describe, expect, it } from 'vitest'
+import { editorScripts } from '../test-utils/editor-scripts'
 
 type RegisteredNode = {
     outputLabels: (this: Record<string, unknown>, index: number) => string
@@ -11,13 +12,7 @@ type RegisteredNode = {
 
 const loadEditorDefinition = (filename: string, nodeType: string) => {
     const html = readFileSync(resolve(process.cwd(), filename), 'utf8')
-    const scripts = [
-        ...html.matchAll(
-            /<script type="text\/javascript">([\s\S]*?)<\/script>/g
-        ),
-    ]
-        .map((match) => match[1])
-        .join('\n')
+    const scripts = editorScripts(html).join('\n')
     const registeredNodes: Record<string, RegisteredNode> = {}
     let editorValues: Record<
         string,
@@ -177,6 +172,33 @@ describe('service node editor', () => {
             expect(
                 JSON.parse(getEditorValue('#node-input-outputs')!)[base]
             ).toBe(-1)
+        }
+    )
+
+    it.each([
+        ['events', 'legacy', 2, { 0: 0, 1: 2, set: 1 }],
+        ['legacy', 'events', 3, { 0: 0, 1: -1, 2: 1 }],
+        ['legacy', 'events', 4, { 0: 0, 1: -1, 2: 1, 3: 2 }],
+    ] as const)(
+        'preserves Camera links from %s to %s with %i outputs',
+        (outputMode, next, outputs, map) => {
+            const { definition, setEditorValues, getEditorValue } =
+                loadEditorDefinition(
+                    'build/nodes/service2.html',
+                    'homekit-service2'
+                )
+            setEditorValues({
+                '#node-input-serviceName option:selected': { val: 'Camera' },
+                '#node-input-outputMode': { val: next },
+            })
+            definition.oneditsave.call({
+                serviceName: 'Camera',
+                outputMode,
+                outputs,
+            })
+            expect(
+                JSON.parse(getEditorValue('#node-input-outputs') ?? 'null')
+            ).toEqual(map)
         }
     )
 

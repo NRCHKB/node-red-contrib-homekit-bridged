@@ -88,6 +88,9 @@ describe('Eve History', () => {
             total: 1,
             records: [rows[1]],
         })
+        const reopened = store()
+        await reopened.open()
+        expect(reopened.state.rows).toEqual([rows[1]])
         await restored.command({ reset: { confirm: true } })
         expect(await restored.command({ query: {} })).toMatchObject({
             total: 0,

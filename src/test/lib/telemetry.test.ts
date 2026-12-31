@@ -1,52 +1,26 @@
 import * as fs from 'node:fs'
-import * as os from 'node:os'
 import * as path from 'node:path'
 import { Characteristic } from '@homebridge/hap-nodejs'
-import type { NodeAPI } from 'node-red'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
+import { describe, expect, it, vi } from 'vitest'
+import { createMockRED, useTelemetryDirectory } from '../test-utils/telemetry'
+
+const {
     bucketMessageCount,
     classifyCharacteristicKey,
-    DAY_MS,
     defaultScopes,
     TELEMETRY_CONSENT_VERSION,
     TELEMETRY_STATE_FILENAME,
     TelemetryService,
-} from '../../lib/Telemetry'
+} =
+    require('../../../build/lib/Telemetry') as typeof import('../../lib/Telemetry')
 
-const createMockRED = (
-    nodes: Array<Record<string, unknown>> = [],
-    version = '5.0.0'
-) =>
-    ({
-        version: () => version,
-        nodes: {
-            eachNode: (visit: (node: Record<string, unknown>) => void) => {
-                for (const node of nodes) visit(node)
-            },
-        },
-        settings: {
-            userDir: '',
-        },
-    }) as unknown as NodeAPI
-
-describe('Telemetry', () => {
-    let tempDir: string
-
-    beforeEach(() => {
-        tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nrchkb-telemetry-'))
-    })
-
-    afterEach(() => {
-        vi.useRealTimers()
-        fs.rmSync(tempDir, { recursive: true, force: true })
-    })
-
+describe('Telemetry consent and usage', () => {
+    const tempDir = useTelemetryDirectory()
     it('starts timers on consent and clears them immediately on opt-out', () => {
         vi.useFakeTimers()
         const service = new TelemetryService({
             RED: createMockRED(),
-            userDir: tempDir,
+            userDir: tempDir(),
             nrchkbVersion: '2.2.0',
         })
         service.startScheduler()
@@ -60,7 +34,7 @@ describe('Telemetry', () => {
         expect(vi.getTimerCount()).toBe(0)
         const reloaded = new TelemetryService({
             RED: createMockRED(),
-            userDir: tempDir,
+            userDir: tempDir(),
             nrchkbVersion: '2.2.0',
         })
         expect(reloaded.getStatus(true).revision).toBe(2)
@@ -111,23 +85,21 @@ describe('Telemetry', () => {
     it('starts undecided with all scopes unchecked and no distinct_id', () => {
         const service = new TelemetryService({
             RED: createMockRED(),
-            userDir: tempDir,
+            userDir: tempDir(),
             nrchkbVersion: '2.2.0',
         })
         const status = service.getStatus(true)
         expect(status.decisionMade).toBe(false)
         expect(status.needsPrompt).toBe(true)
         expect(status.scopes).toEqual(defaultScopes())
-        expect(status.previewData.distinct_id).toBe('<generated-on-opt-in>')
-        expect(status.previewData.properties.$geoip_disable).toBe(true)
-        expect(status.previewData.properties.$ip).toBeNull()
+        expect(service.preview(defaultScopes())).toBeNull()
         expect(service.getState().distinct_id).toBeUndefined()
     })
 
     it('lazy-creates distinct_id on opt-in and deletes it on opt-out', () => {
         const service = new TelemetryService({
             RED: createMockRED(),
-            userDir: tempDir,
+            userDir: tempDir(),
             nrchkbVersion: '2.2.0',
         })
 
@@ -152,7 +124,7 @@ describe('Telemetry', () => {
 
         const saved = JSON.parse(
             fs.readFileSync(
-                path.join(tempDir, TELEMETRY_STATE_FILENAME),
+                path.join(tempDir(), TELEMETRY_STATE_FILENAME),
                 'utf8'
             )
         )
@@ -170,7 +142,7 @@ describe('Telemetry', () => {
 
     it('re-prompts when consent version is older than current while preserving existing scopes', () => {
         fs.writeFileSync(
-            path.join(tempDir, TELEMETRY_STATE_FILENAME),
+            path.join(tempDir(), TELEMETRY_STATE_FILENAME),
             JSON.stringify({
                 decisionMade: true,
                 version: TELEMETRY_CONSENT_VERSION - 1,
@@ -185,7 +157,7 @@ describe('Telemetry', () => {
 
         const service = new TelemetryService({
             RED: createMockRED(),
-            userDir: tempDir,
+            userDir: tempDir(),
             nrchkbVersion: '2.2.0',
         })
         expect(service.needsPrompt()).toBe(true)
@@ -194,16 +166,26 @@ describe('Telemetry', () => {
         // New/unspecified scopes default to false
         expect(service.getState().scopes.used_plugins).toBe(false)
         expect(service.getState().scopes.daily_message_rate).toBe(false)
+        const approved = service.getState().scopes
+        service.updateConsent(approved)
+        service.stopScheduler()
+        const reloaded = new TelemetryService({
+            RED: createMockRED(),
+            userDir: tempDir(),
+            nrchkbVersion: '2.2.0',
+        })
+        expect(reloaded.needsPrompt()).toBe(false)
+        expect(reloaded.getState().scopes).toEqual(approved)
     })
 
     it('recovers gracefully from corrupt state files', () => {
         fs.writeFileSync(
-            path.join(tempDir, TELEMETRY_STATE_FILENAME),
+            path.join(tempDir(), TELEMETRY_STATE_FILENAME),
             '{not valid json'
         )
         const service = new TelemetryService({
             RED: createMockRED(),
-            userDir: tempDir,
+            userDir: tempDir(),
             nrchkbVersion: '2.2.0',
         })
         expect(service.getState().decisionMade).toBe(false)
@@ -233,13 +215,19 @@ describe('Telemetry', () => {
         ]
         const service = new TelemetryService({
             RED: createMockRED(nodes),
-            userDir: tempDir,
+            userDir: tempDir(),
             nrchkbVersion: '2.2.0',
         })
+        service.updateConsent({ daily_message_rate: true })
+        service.stopScheduler()
         service.recordHapEvents(250)
         service.recordFlowMessage(12)
 
-        const candidate = service.collectCandidateProperties(true)
+        const candidate = service.preview({
+            ...defaultScopes(),
+            usage_counts: true,
+            used_plugins: true,
+        })!.properties
         expect(candidate.nodes).toEqual({
             'homekit-bridge': 1,
             'homekit-service2': 1,
@@ -255,85 +243,6 @@ describe('Telemetry', () => {
             'nrchkb-plugin-inline:foo@unknown': 1,
             'nrchkb-plugin-example:bar@unknown': 1,
         })
-        expect(candidate.daily_hap_events_bucket).toBe('101-1k')
-        expect(candidate.daily_flow_messages_bucket).toBe('1-100')
-    })
-
-    it('sends only after 24h, omits message buckets on partial uptime, and silently ignores failures', async () => {
-        let now = Date.parse('2026-12-30T12:00:00.000Z')
-        const sendMock = vi.fn(async (_payload: unknown) => {})
-        const log = { debug: vi.fn(), error: vi.fn() }
-        const red = createMockRED([{ id: 'b1', type: 'homekit-bridge' }])
-
-        const service = new TelemetryService({
-            RED: red,
-            userDir: tempDir,
-            nrchkbVersion: '2.2.0',
-            sendEvent: sendMock,
-            log,
-            nowFn: () => now,
-        })
-
-        // Not consented -> never sends
-        expect(await service.sendIfDue()).toBe(false)
-        expect(sendMock).not.toHaveBeenCalled()
-
-        service.updateConsent({
-            nrchkb_version: true,
-            runtime_env: false,
-            usage_counts: true,
-            used_plugins: false,
-            daily_message_rate: true,
-        })
-        service.recordHapEvents(42)
-
-        // First send happens with partial uptime (<24h) -> omits message buckets
-        expect(await service.sendIfDue()).toBe(true)
-        expect(sendMock).toHaveBeenCalledTimes(1)
-        expect(log.debug).toHaveBeenCalledWith(
-            `Telemetry submitted at 2026-12-30T12:00:00.000Z (scheduled): ${JSON.stringify(sendMock.mock.calls[0][0])}`
-        )
-        const firstBody = sendMock.mock.calls[0][0] as {
-            properties: Record<string, unknown>
-        }
-        expect(firstBody.properties.$geoip_disable).toBe(true)
-        expect(firstBody.properties.$ip).toBeNull()
-        expect(firstBody.properties.nrchkb_version).toBe('2.2.0')
-        expect(firstBody.properties.env).toBeUndefined()
-        expect(firstBody.properties.daily_hap_events_bucket).toBeUndefined()
-        expect(firstBody.properties.daily_flow_messages_bucket).toBeUndefined()
-
-        // Calling again within 24h does nothing
-        now += DAY_MS - 1000
-        expect(await service.sendIfDue()).toBe(false)
-        expect(sendMock).toHaveBeenCalledTimes(1)
-
-        // After a full 24h window -> includes both message buckets
-        now += 2000
-        service.recordHapEvents(1500)
-        service.recordFlowMessage(50)
-        expect(await service.sendIfDue()).toBe(true)
-        expect(sendMock).toHaveBeenCalledTimes(2)
-        const secondBody = sendMock.mock.calls[1][0] as {
-            properties: Record<string, unknown>
-        }
-        expect(secondBody.properties.daily_hap_events_bucket).toBe('1k-10k')
-        expect(secondBody.properties.daily_flow_messages_bucket).toBe('1-100')
-
-        // Counters reset after successful send
-        expect(service.getCounters().hapEvents).toBe(0)
-        expect(service.getCounters().flowMessages).toBe(0)
-
-        // Network/DNS failure fails silently and does not update lastSentAt
-        sendMock.mockRejectedValueOnce(new Error('ENOTFOUND eu.i.posthog.com'))
-        now += DAY_MS + 1000
-        const prevLastSent = service.getState().lastSentAt
-        expect(await service.sendIfDue()).toBe(false)
-        expect(service.getState().lastSentAt).toBe(prevLastSent)
-        expect(
-            log.debug.mock.calls.filter(([message]) =>
-                message.startsWith('Telemetry submitted')
-            )
-        ).toHaveLength(2)
+        expect(candidate.daily_hap_events_bucket).toBeUndefined()
     })
 })

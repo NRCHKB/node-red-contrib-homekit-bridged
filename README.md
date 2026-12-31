@@ -100,6 +100,12 @@ See the [flow commands and plugin lifecycle guide](docs/plugins.md) and the [emb
 
 Service and Service 2 support per-characteristic **Normal**, **Default**, **Restore** and **Wait** policies. Existing flows keep their current behavior. See the [editor and storage guide](docs/characteristic-state.md) and [example flow](examples/switch/02%20-%20Characteristic%20Startup.json).
 
+### Optional usage reporting
+
+Reporting is off by default. In the NRCHKB sidebar, select categories and open the preview to inspect the data locally. Saving an approval creates a random installation ID. Approved categories can be sent to PostHog EU at most once per day. Upgrades keep previous approvals and leave new categories off.
+
+Daily message rates count incoming flow messages and HomeKit characteristic reads and writes handled by NRCHKB. Collection starts only after you approve this category. The first rate report requires a full day of collection. Turning it off clears the counters. Choosing **No thanks** stops reporting and removes the local ID.
+
 ### Development
 
 Bridge and Standalone settings now offer **Runtime → Run in separate process**

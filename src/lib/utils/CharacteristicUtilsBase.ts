@@ -10,6 +10,7 @@ import {
     unavailable,
     waiting,
 } from '../runtime/CharacteristicState'
+import { recordHapRequest } from '../telemetry/MessageCounters'
 
 import type HAPServiceNodeType from '../types/HAPServiceNodeType'
 import { scopedLogger } from './LogUtils'
@@ -180,6 +181,7 @@ const buildCharacteristicUtilsBase = <
         const onSet = ServiceUtils.onCharacteristicSet(service.characteristics)
         const hasState = !!(policies.size || missing.size)
         node.onCharacteristicGet = function (callback, context, connection) {
+            if (connection) recordHapRequest?.()
             if (hasState && waiting(this)) {
                 callback?.(unavailable())
                 return
@@ -199,6 +201,7 @@ const buildCharacteristicUtilsBase = <
             context,
             connection
         ) {
+            if (connection) recordHapRequest?.()
             onSet.call(
                 this,
                 value,

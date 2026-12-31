@@ -1,9 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { mkdir, rename, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import type { CharacteristicValue } from '@homebridge/hap-nodejs'
 import type { NodeAPI } from 'node-red'
+import { writeJson } from './AtomicJson'
 
 export type Snapshot = {
     identity: string
@@ -99,12 +99,7 @@ export class ValueStore {
                     id,
                     ...record,
                 }))
-                const temp = this.file + '.tmp'
-                await mkdir(path.dirname(this.file), { recursive: true })
-                await writeFile(temp, JSON.stringify({ version: 1, records }), {
-                    mode: 0o600,
-                })
-                await rename(temp, this.file)
+                await writeJson(this.file, { version: 1, records })
             })
             .catch(() => {
                 this.warn(

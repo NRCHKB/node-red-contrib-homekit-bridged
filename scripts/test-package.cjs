@@ -79,6 +79,11 @@ try {
     }
     for (const asset of [
         'resources/characteristics.js',
+        'resources/config-editor.js',
+        'resources/sidebar.js',
+        'resources/editor.css',
+        'resources/sidebar.css',
+        'resources/service-editor.js',
         'docs/characteristic-state.md',
         'examples/switch/02 - Characteristic Startup.json',
     ]) {

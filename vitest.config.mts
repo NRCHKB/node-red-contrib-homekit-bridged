@@ -13,6 +13,7 @@ export default defineConfig({
             provider: 'v8',
             include: [
                 'build/lib/**/*.js',
+                'build/shared/**/*.js',
                 'build/nodes/**/*.js',
                 'build/plugins/**/*.js',
             ],

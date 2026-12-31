@@ -1,0 +1,12 @@
+{
+    "extends": "./tsconfig.editor.json",
+    "compilerOptions": {
+        "types": ["jquery"]
+    },
+    "include": [
+        "src/editor/config",
+        "src/editor/sidebar",
+        "src/editor/service",
+        "src/editor/node-red.d.ts"
+    ]
+}

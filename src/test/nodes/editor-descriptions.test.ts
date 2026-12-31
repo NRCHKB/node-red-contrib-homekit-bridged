@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import { readdirSync, readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import { expect, it, vi } from 'vitest'
+import { editorScripts } from '../test-utils/editor-scripts'
 
 it('preserves node and config descriptions on flow load and node addition (#591)', () => {
     const definitions = new Map<
@@ -52,10 +53,8 @@ it('preserves node and config descriptions on flow load and node addition (#591)
             ...files.filter((file) => file !== 'nrchkb.html'),
         ]) {
             const html = readFileSync(`build/nodes/${file}`, 'utf8')
-            for (const script of html.matchAll(
-                /<script type="text\/javascript">([\s\S]*?)<\/script>/g
-            )) {
-                vm.runInContext(script[1], context, { filename: file })
+            for (const script of editorScripts(html)) {
+                vm.runInContext(script, context, { filename: file })
             }
         }
         expect(definitions.size).toBe(8)

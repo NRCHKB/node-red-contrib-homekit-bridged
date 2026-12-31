@@ -7,6 +7,11 @@ import { Accessory, Service } from '@homebridge/hap-nodejs'
 import type { NodeAPI } from 'node-red'
 import { embeddedPlugins } from '../../plugins/embedded'
 import { getTelemetryService } from '../Telemetry'
+import {
+    activeEpoch,
+    followRateConsent,
+    recordFlowInput,
+} from '../telemetry/MessageCounters'
 import type HAPHostNodeType from '../types/HAPHostNodeType'
 import type HAPServiceNodeType from '../types/HAPServiceNodeType'
 import { resolveLogLevel } from '../utils/LogUtils'
@@ -50,6 +55,7 @@ export class ChildHost {
     private generation = 0
     private sequence = 0
     private stopped = false
+    private unsubscribeRate?: () => void
     private booted = false
     private bootServices = new Set<string>()
     private readonly bootNodes = new Map<string, HAPServiceNodeType>()
@@ -84,7 +90,7 @@ export class ChildHost {
             'input',
             (message: any, _send?: unknown, done?: (error?: Error) => void) => {
                 try {
-                    getTelemetryService()?.recordFlowMessage(1)
+                    recordFlowInput?.()
                     this.input(node.id, message)
                     done?.()
                 } catch (error) {
@@ -384,6 +390,7 @@ export class ChildHost {
             this.hostNode.error(`Child host process failed: ${error.message}`)
         )
         child.on('close', () => {
+            this.unsubscribeRate?.()
             this.exitedChildren.add(child)
             clearTimeout(this.startupTimer)
             this.booted = false
@@ -464,7 +471,8 @@ export class ChildHost {
 
     private onMessage(message: Envelope) {
         if (message.kind === 'telemetry') {
-            getTelemetryService()?.recordHapEvents(message.hapEvents)
+            if (activeEpoch && message.epoch === activeEpoch)
+                getTelemetryService()?.recordHapEvents(message.hapEvents)
             return
         }
         if (message.kind === 'characteristicState') {
@@ -485,6 +493,17 @@ export class ChildHost {
             else pending.resolve(message.value)
         } else if (message.kind === 'booted') {
             this.booted = true
+            this.unsubscribeRate?.()
+            this.unsubscribeRate = followRateConsent((epoch) => {
+                if (this.stopped) return
+                try {
+                    this.send({ kind: 'rateConsent', epoch })
+                } catch (error) {
+                    this.hostNode.warn(
+                        'Failed to update rate consent: ' + String(error)
+                    )
+                }
+            })
             clearTimeout(this.startupTimer)
             for (const id of this.bootServices) {
                 if (

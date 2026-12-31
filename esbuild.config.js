@@ -40,14 +40,32 @@ async function run() {
         },
     })
 
+    const contexts = [nodeCtx, editorCtx]
+    for (const [entry, name, globalName] of [
+        ['config', 'config-editor', 'nrchkbConfigEditor'],
+        ['sidebar', 'sidebar', 'nrchkbSidebar'],
+        ['service', 'service-editor', 'nrchkbServiceEditor'],
+    ]) {
+        contexts.push(
+            await esbuild.context({
+                entryPoints: [path.resolve(`src/editor/${entry}/index.ts`)],
+                bundle: true,
+                format: 'iife',
+                globalName,
+                outfile: path.resolve(`resources/${name}.js`),
+                platform: 'browser',
+                target: 'es2022',
+            })
+        )
+    }
     if (isWatch) {
-        await Promise.all([nodeCtx.watch(), editorCtx.watch()])
+        await Promise.all(contexts.map((ctx) => ctx.watch()))
         console.log(
             `⚡ esbuild is watching ${entryPoints.length} files + editor...`
         )
     } else {
-        await Promise.all([nodeCtx.rebuild(), editorCtx.rebuild()])
-        await Promise.all([nodeCtx.dispose(), editorCtx.dispose()])
+        await Promise.all(contexts.map((ctx) => ctx.rebuild()))
+        await Promise.all(contexts.map((ctx) => ctx.dispose()))
         console.log('📦 Production build complete.')
     }
 }

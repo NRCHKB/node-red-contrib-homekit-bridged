@@ -2,27 +2,17 @@ import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import { describe, expect, it } from 'vitest'
 
-const html = readFileSync('build/nodes/nrchkb.html', 'utf8')
-const forbiddenCodes = html.match(/const forbiddenPinCodes = \[[\s\S]*?]/)?.[0]
-const validator = html.match(
-    /const validatePinCode = function \(value\) [{][\s\S]*?\n {4}[}]/
-)?.[0]
-if (!forbiddenCodes || !validator) {
-    throw new Error('HomeKit editor PIN validator not found')
-}
-const validate = vm.runInNewContext(
-    `${forbiddenCodes}\n${validator}\nvalidatePinCode`,
-    {
-        RED: {
-            validators: {
-                regex: (pattern: RegExp) => (value: string) =>
-                    pattern.test(value),
-            },
-        },
-    }
-) as (value: string) => boolean
+import {
+    generatePinCode,
+    validatePinCode as validate,
+} from '../../editor/config/pin'
 
 describe('HomeKit editor PIN validation', () => {
+    it('generates usable pairing codes in the editor format', () => {
+        const pin = generatePinCode()
+        expect(pin).toMatch(/^\d{4}-\d{4}$/)
+        expect(validate(pin)).toBe(true)
+    })
     it.each(['03145154', '0314-5154', '031-45-154'])('accepts %s', (value) =>
         expect(validate(value)).toBe(true)
     )

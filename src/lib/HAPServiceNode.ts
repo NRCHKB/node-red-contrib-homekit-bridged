@@ -3,7 +3,7 @@ import type { NodeAPI } from 'node-red'
 
 import NRCHKBError from './NRCHKBError'
 import { attachChildService } from './runtime/ChildHost'
-import { getTelemetryService } from './Telemetry'
+import { recordFlowInput } from './telemetry/MessageCounters'
 import type HAPHostNodeType from './types/HAPHostNodeType'
 import type HAPServiceConfigType from './types/HAPServiceConfigType'
 import type HAPServiceNodeType from './types/HAPServiceNodeType'
@@ -306,7 +306,7 @@ module.exports = (RED: NodeAPI) => {
 
         // Respond to inputs
         this.on('input', (...args: Parameters<typeof ServiceUtils.onInput>) => {
-            getTelemetryService()?.recordFlowMessage(1)
+            recordFlowInput?.()
             ServiceUtils.onInput(...args)
         })
     }
