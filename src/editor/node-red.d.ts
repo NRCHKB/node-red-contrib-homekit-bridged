@@ -85,8 +85,17 @@ declare const RED: Pick<Window, 'NRCHKBTelemetry' | 'NRCHKBPairingQR'> & {
     }
     notify(message: string, level: string): void
     sidebar: { show(id: string): void; addTab(options: object): void }
-    actions: { add(name: string, handler: () => void): void }
-    events: { on(name: string, handler: () => void): void }
+    actions: {
+        add(name: string, handler: () => void): void
+        invoke(name: string, options: object): void
+        list(): { id: string }[]
+    }
+    user: { hasPermission(permission: string): boolean }
+    userSettings: { show(tab: string): void }
+    events: {
+        on(name: string, handler: () => void): void
+        off(name: string, handler: () => void): void
+    }
     comms: {
         subscribe(
             topic: string,

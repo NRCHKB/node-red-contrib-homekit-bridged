@@ -24,7 +24,6 @@
                 'service',
                 'service2',
                 'status',
-                'unifi-controller',
                 'plugin-instance',
             ]
         const keys = []
@@ -38,7 +37,9 @@
         try {
             for (let i = 0; i < keys.length; i++) {
                 const value = RED._(keys[i])
-                if (value && value !== keys[i] && value !== key) {
+                // Node-RED can return the key without its module prefix on a miss.
+                const localKey = keys[i].slice(keys[i].indexOf(':') + 1)
+                if (value && value !== keys[i] && value !== localKey && value !== key) {
                     return value
                 }
             }
@@ -359,15 +360,6 @@
             'Use this node for diagnostics, dashboards, migration checks, or flows that need to inspect which characteristics and values a service currently exposes.',
             '',
             'The output includes the selected service metadata, characteristics, properties, and current values where the runtime can read them.',
-        ].join('\n'),
-        'homekit-unifi-controller': [
-            '# UniFi Controller',
-            '',
-            '> [!IMPORTANT]',
-            '> Use a dedicated local UniFi account with the minimum permissions needed to read Protect camera data.',
-            '',
-            '> [!WARNING]',
-            '> Allow self-signed certificates only for controllers you administer and trust on your local network.',
         ].join('\n'),
         'homekit-plugin-instance': [
             '# HomeKit Plugin Instance',

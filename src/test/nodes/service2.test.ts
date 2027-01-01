@@ -458,7 +458,7 @@ describe('Service2 Node', () => {
         expect(s1.service.UUID).toBe(Service.Switch.UUID)
     })
 
-    it('passes mirrored UniFi controller references from plugin instances into plugin config', async () => {
+    it('passes mirrored broker references from plugin instances into plugin config', async () => {
         const { serviceId, flow } = switchService2BridgeFlow()
         const seenConfigs: Array<Record<string, unknown>> = []
         const pluginId = 'test-package:config-node-camera'
@@ -468,6 +468,20 @@ describe('Service2 Node', () => {
                 id: pluginId,
                 packageName: 'test-package',
                 pluginName: 'config-node-camera',
+                editor: {
+                    sections: [
+                        {
+                            fields: [
+                                {
+                                    path: 'server',
+                                    label: 'Server',
+                                    type: 'config-node',
+                                    configNodeType: 'broker',
+                                },
+                            ],
+                        },
+                    ],
+                },
                 displayName: 'Config Node Camera',
                 author: 'NRCHKB',
                 version: '1.0.0',
@@ -497,10 +511,10 @@ describe('Service2 Node', () => {
         flow.push({
             id: 'plugin-instance-1',
             type: 'homekit-plugin-instance',
-            name: 'UniFi Camera Plugin',
+            name: 'Camera Plugin',
             pluginId,
             pluginConfig: JSON.stringify({ camera: 'camera-1' }),
-            controller: 'unifi-controller-1',
+            ref_broker_server: 'fixture-1',
         } as never)
 
         await helper.load(
@@ -519,7 +533,7 @@ describe('Service2 Node', () => {
         expect(seenConfigs).toEqual([
             {
                 camera: 'camera-1',
-                controller: 'unifi-controller-1',
+                server: 'fixture-1',
             },
         ])
     })

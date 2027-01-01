@@ -14,6 +14,19 @@ const { Storage } = require('../../../build/lib/Storage')
 const execFileAsync = promisify(execFile)
 
 describe('Storage callback handling', () => {
+    it('accepts only canonical UUIDv4 keys, including uppercase hex', () => {
+        expect(
+            Storage.uuid4Validate('AABBCCDD-1234-4ABC-BDEF-123456789ABC')
+        ).toBe(true)
+        expect(
+            Storage.uuid4Validate('aabbccdd-1234-5abc-bdef-123456789abc')
+        ).toBe(false)
+        expect(
+            Storage.uuid4Validate('aabbccdd-1234-4abc-7def-123456789abc')
+        ).toBe(false)
+        expect(Storage.uuid4Validate('invalid')).toBe(false)
+    })
+
     it('contains a throwing timeout callback and expires its entry', () => {
         vi.useFakeTimers()
         const id = Storage.saveCallback(
@@ -45,6 +58,7 @@ describe('Storage callback handling', () => {
             1000
         )
 
+        expect(Storage.uuid4Validate(callbackID)).toBe(true)
         const loadedCallback = Storage.loadCallback(callbackID)
 
         expect(loadedCallback).toEqual({

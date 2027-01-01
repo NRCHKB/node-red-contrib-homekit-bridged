@@ -1,8 +1,18 @@
 # Service 2 plugin lifecycle
 
-An inline plugin exports `metadata` and `factory` from `src/plugins/embedded/<directory>/plugin.ts`. After a clean build the embedded loader discovers each direct child with a compiled `plugin.js`. Choose a stable ID of the form `packageName:pluginName` in both modes. The existing camera adapters retain their explicit registrations.
+An inline plugin exports `metadata` and `factory` from `src/plugins/embedded/<directory>/plugin.ts`. After a clean build the embedded loader discovers each direct child with a compiled `plugin.js`. Choose a stable ID of the form `packageName:pluginName` in both modes. The embedded FFmpeg adapter registers explicitly.
 
 To publish separately, provide a package manifest and a Node-RED entry under `node-red.plugins`. That entry calls `RED.plugins.registerPlugin(metadata.id, { type: 'nrchkb-homekit-plugin', metadata, factory })`. Keep source, build settings, README and tests in the same folder. Move the folder out and rebuild the host before installing the external copy. The child host resolves external plugin entries from the installed manifest.
+
+## External packages
+
+Import types from **node-red-contrib-homekit-bridged/plugin-api** with TypeScript import type. Declare the core as a peer dependency. Set metadata.apiVersion to 1. Omitting it selects API 1 for legacy plugins. A different API version disables the plugin in the picker and prevents attachment.
+
+Use a package name beginning with nrchkb-plugin- after the optional scope and add the nrchkb-plugin keyword. Submit published packages to the Node-RED Flow Library. Service 2 opens the configured Palette Manager catalogue. It never searches npm directly. The bundled registered-plugins.json only supplies suggestions for uninstalled packages. The editor filters these by service and refreshes runtime metadata on each Add Plugin action.
+
+For a shared config node, register a node-red.nodes entry in the same package. Give each config-node field a simple top-level path, a configNodeType matching the registered type and a configNodeModule matching the entry key. In the config node HTML definition declare nrchkbConfigFields with those paths so Node-RED can remap and export references before the editor first opens. See the [fixture](../test/fixtures/nrchkb-plugin-fixture). The worker loads the declared registration module for referenced nodes. Keep admin routes in the package, guard them with Node-RED permissions and skip them when RED.httpAdmin is absent in workers.
+
+Export flows with module information enabled so Node-RED can offer to install missing packages. A plugin ID alone does not provide a module hint. Recreate credentials on the destination.
 
 ## Runtime
 
@@ -55,8 +65,10 @@ Avoid wiring replies back to the same input because any preserved characteristic
 
 ## Editor actions
 
-Section metadata can set `collapsed` to a boolean to create a disclosure. Omit it for a plain section. An optional `editor.actions` block declares a title, an optional `itemsKey` and buttons. A button declares a label, action string, optional confirmation prompt and optional file mode.
+Section metadata can set `collapsed` to a boolean to create a disclosure. Omit it for a plain section. Inline fields can use `visibleWhen: { mode: ['manual'] }` to show a row only when all listed select paths have one of their allowed values. Hidden fields keep their values and are still saved.
 
-The editor sends `{action, confirm}` and displays the returned `message` as text. For download it requests pages with an offset and expects `{filename, revision, total, items, attributes}`. The resulting JSON combines attributes with the collected items under the configured key. For upload, each request includes `data` with at most 500 items and the other JSON properties. Commands operate on the deployed instance.
+An optional `editor.actions` block declares a title, optional description, optional `itemsKey` and buttons. A button declares a label, action string, optional confirmation prompt and optional file mode. Set `destructive: true` to visually separate a destructive button. Use `confirm` to require confirmation.
+
+The editor sends `{action, confirm}` and displays the returned `message` as text. An optional `rows` object maps labels to text values for a tabular result in place of the message. For download it requests pages with an offset and expects `{filename, revision, total, items, attributes}`. The resulting JSON combines attributes with the collected items under the configured key. For upload, each request includes `data` with at most 500 items and the other JSON properties. Commands operate on the deployed instance.
 
 A package may supply a `switch-test.json` scenario to run the shared bridge, standalone, message and redeployment tests. Package-local unit tests use the `.test.ts` suffix and are excluded from the runtime build.

@@ -47,8 +47,10 @@ export type NRCHKBPluginEditorField = {
     default?: string | number | boolean
     options?: NRCHKBPluginEditorFieldOption[]
     configNodeType?: string
+    configNodeModule?: string
     optionsUrl?: string
     optionsDependsOn?: string
+    visibleWhen?: Record<string, string[]>
 }
 
 export type NRCHKBPluginEditorSection = {
@@ -63,10 +65,12 @@ export type NRCHKBPluginEditorMetadata = {
     actions?: {
         itemsKey?: string
         title: string
+        description?: string
         buttons: {
             label: string
             action: string
             confirm?: string
+            destructive?: boolean
             file?: 'upload' | 'download'
         }[]
     }
@@ -75,6 +79,7 @@ export type NRCHKBPluginEditorMetadata = {
 }
 
 export type NRCHKBPluginMetadata = {
+    apiVersion?: number
     id: string
     packageName: string
     pluginName: string

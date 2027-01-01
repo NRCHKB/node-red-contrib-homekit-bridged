@@ -34,6 +34,18 @@ try {
             root
         )
     )
+    const [fixture] = JSON.parse(
+        runNpm(
+            [
+                'pack',
+                '--ignore-scripts',
+                '--json',
+                '--pack-destination',
+                directory,
+            ],
+            path.join(root, 'test/fixtures/nrchkb-plugin-fixture')
+        )
+    )
     const manifest = require('../package.json')
     const packageRoot = path.join(directory, 'node_modules', manifest.name)
     fs.writeFileSync(
@@ -50,6 +62,7 @@ try {
                 '--fetch-retries=0',
                 '--fetch-timeout=30000',
                 path.join(directory, packed.filename),
+                path.join(directory, fixture.filename),
                 `node-red@${manifest.devDependencies['node-red']}`,
                 `node-red-node-test-helper@${manifest.devDependencies['node-red-node-test-helper']}`,
             ],
@@ -78,6 +91,10 @@ try {
         )
     }
     for (const asset of [
+        'registered-plugins.json',
+        'plugin-api.d.ts',
+        'src/shared/PluginMetadata.ts',
+        'src/plugins/registry/types.ts',
         'resources/characteristics.js',
         'resources/config-editor.js',
         'resources/sidebar.js',

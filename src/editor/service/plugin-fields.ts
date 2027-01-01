@@ -183,6 +183,28 @@ export const renderPluginField = function (
     appendPluginFieldHelp(row, input, fieldId, field)
 }
 
+export function bindPluginVisibility(section: JQuery) {
+    const controls = new Map<string, JQuery>()
+    section.find('[data-plugin-config-path]').each(function () {
+        const input = $(this)
+        const path = input.attr('data-plugin-config-path')
+        if (path) controls.set(path, input)
+    })
+    for (const input of controls.values()) {
+        const conditions = pluginData(input, 'pluginField')?.visibleWhen
+        if (!conditions) continue
+        const rules = Object.entries(conditions)
+        const update = () => {
+            const visible = rules.every(([path, values]) =>
+                values.includes(String(controls.get(path)?.val()))
+            )
+            input.closest('.form-row').toggle(visible)
+        }
+        for (const [path] of rules) controls.get(path)?.on('change', update)
+        update()
+    }
+}
+
 export function loadDynamicPluginSelect(
     section: JQuery,
     input: JQuery,

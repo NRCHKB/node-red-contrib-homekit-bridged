@@ -15,40 +15,39 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [2.2.0] - Unreleased
 
+### ⚠️ Breaking change for Experimental UniFi Protect Plugin introduced in 2.0.0
+
+The built-in plugin and controller have been removed. **Back up your flows and credentials before upgrading.** Existing camera configurations won’t migrate automatically.
+
+1. Install `@nrchkb/nrchkb-plugin-unifi-protect` through Palette Manager (Protect 7+).
+2. Recreate each controller with its credentials and deploy.
+3. In Service 2, replace each old plugin instance, reselect its camera and remove obsolete config nodes.
+
 ### Added
 
-- Configure startup for each characteristic in Service and Service 2. Keep normal behavior, set an initial value, restore the last saved value with an optional fallback, or wait for fresh Node-RED input before HomeKit reads succeed ([#53](https://github.com/NRCHKB/node-red-contrib-homekit-bridged/issues/53)).
-- Open [Characteristic Properties](docs/characteristic-state.md) in Basic for a service checklist, Advanced for HAP overrides or Manual for JSON with clickable diagnostics. Both visual views show required characteristics automatically. Advanced warns before adding characteristics the service may not support.
-- Try the [Characteristic Startup example](examples/switch/02%20-%20Characteristic%20Startup.json) to compare a switch, a dimmable lamp and a temperature sensor after a restart.
-- Select **Service 2 → Plugins → Add plugin → Eve History** to record measurements and events locally for the Eve app. The [experimental plugin](src/plugins/embedded/eve-history/README.md) offers nine profiles with configurable characteristic mapping, sampling and retention. Thanks @bkorda for requesting this in [#168](https://github.com/NRCHKB/node-red-contrib-homekit-bridged/issues/168).
-- Send [plugin commands](docs/plugins.md#flow-commands) by full ID in `msg.nrchkb.plugins`. Run commands before or after characteristic updates, with per-command timeouts and error handling. The new **Plugin results** output returns `msg.nrchkb.results` and preserves the original payload.
-- Use `msg.nrchkb.plugins['nrchkb-eve-history:eve-history']` to append, query or delete records from a flow. In the editor, **Statistics and management** lets you inspect, export, import or reset history. Imports and resets affect the deployed accessory immediately, even if you cancel the edit.
-- Service 2 [plugin authors](docs/plugins.md) can now respond to service changes, handle flow messages and editor commands, and clean up on close. The host discovers embedded plugins automatically and supports the same hooks in separate processes.
-- Optional daily usage reporting to PostHog EU is **off by default**. In the NRCHKB sidebar, choose which categories to share and preview the report before opting in. Categories include the NRCHKB version, runtime environment, node and characteristic usage, plugins and message volume ranges. Message counting starts only with consent; its first rate report requires a full day of collection. Opting out stops reporting and removes the locally stored random identifier.
+- **[Characteristic startup](docs/characteristic-state.md)** — In Service and Service 2, keep the default behavior, set an initial value, restore the last saved value or wait for fresh input. [Try the example](examples/switch/02%20-%20Characteristic%20Startup.json) ([#53](https://github.com/NRCHKB/node-red-contrib-homekit-bridged/issues/53)).
+- **Characteristic Properties** — Choose a checklist, advanced settings or manual JSON with validation.
+- **[Eve History](src/plugins/embedded/eve-history/README.md) (experimental)** — Record measurements and events locally for the Eve app. **Imports and resets take effect immediately, even if you cancel the edit.** Thanks @bkorda for [#168](https://github.com/NRCHKB/node-red-contrib-homekit-bridged/issues/168).
+- **[Service 2 plugin commands](docs/plugins.md#flow-commands)** — Send commands in `msg.nrchkb.plugins` and receive results on the new **Plugin results** output.
+- **[External plugins](docs/plugins.md#external-packages)** — Service 2 can run installed plugins in separate processes. The typed API checks version compatibility.
+- **[Usage reporting](README.md#optional-usage-reporting)** is **off by default**. In the NRCHKB sidebar, choose and preview what to share with PostHog EU.
 
 ### Changed
 
-- All 13 bundled examples now use Service 2 with a single Events output. Use `msg.hap.event.name` to distinguish `get`, `set` and `change` events. The air purifier example responds only to `set` commands for `Active`.
-- HomeKit nodes now provide default tips through the node definition. Node-RED 5.0.1 and later show these tips in the Information popup when the description is empty. On 5.0.0, the icon appears only for saved descriptions.
-- Updated the embedded [Homebridge Camera FFmpeg plugin to 4.5.0](https://github.com/homebridge-plugins/homebridge-camera-ffmpeg/releases/tag/v4.5.0). The plugin now handles empty video filters directly.
-- Updated the build and watch tools to glob 15.0.20 and nodemon 3.1.15.
-- The npm package now includes the editor bundles, project documentation and embedded plugin READMEs.
+- **Add Plugin** suggests compatible packages and opens Palette Manager for search and installation.
+- All [15 examples](examples) use Service 2’s **Events** output. Both [Eve History examples](examples/eve-history) also use **Plugin results**. Replace sample PINs before deploying.
+- Updated [Homebridge Camera FFmpeg to 4.5.0](https://github.com/homebridge-plugins/homebridge-camera-ffmpeg/releases/tag/v4.5.0) to handle empty video filters.
 
 ### Fixed
 
-- Opening or importing a flow no longer writes help text into HomeKit node descriptions. This prevents unrelated **Modified Nodes** deploys from restarting bridges and resetting characteristic values. Previously saved descriptions stay intact. Thanks @S474N for reporting [#591](https://github.com/NRCHKB/node-red-contrib-homekit-bridged/issues/591).
-- Opening Service 2 no longer changes live plugin settings. Clicking **Done** without edits preserves omitted bridge and plugin fields on imported switches.
-- Preserve correctly formatted legacy PINs when importing or editing bridges and standalone accessories. The editor still rejects restricted PINs entered as new values.
-- Bundled examples now use valid `xxxx-xxxx` sample bridge PINs. Replace public sample PINs with unique PINs before deploying new bridges.
-- Keep the HomeKit Pairing sidebar QR card visible when a bridge changes publication state, and return unpublished pairing state without an HTTP 409 response.
+- Opening or importing flows no longer marks nodes as modified by inserting help text. This prevents unnecessary bridge restarts on **Modified Nodes** deploys. Thanks @S474N for reporting [#591](https://github.com/NRCHKB/node-red-contrib-homekit-bridged/issues/591).
+- Opening Service 2 leaves live plugin settings intact. Saving without edits preserves omitted fields.
+- Importing or editing bridges and standalone accessories preserves valid legacy PINs.
+- The pairing QR card stays visible when a bridge changes publication state.
 
 ### Testing
 
-- Added tests for startup policies, restored value validation, recovery from corrupt storage and preservation of environment references during editing.
-- Added telemetry tests for consent, opt-out, report contents and scheduling. Package tests now check that the installed editor bundle, startup guide and example are present.
-- Added regression tests for editor changes on load, import and save, legacy PIN validation and plugin edits. The test suite also checks wiring and initializes all 30 HomeKit services across the bundled examples with network publication disabled.
-- Added tests for Eve history transfers, sampling, retention and backup recovery. Service 2 tests cover command ordering, timeouts, error handling, output wiring and redeploys, including bridged and standalone accessories running in separate processes.
-- Added editor component coverage and expanded tests for telemetry delivery and consent, characteristic input, plugin commands and separate-process behavior.
+- Expanded regression coverage for all 32 example services, startup recovery, editor changes, plugins, separate processes, usage reporting and package installation.
 
 ## [2.1.0] - 2026-12-28
 

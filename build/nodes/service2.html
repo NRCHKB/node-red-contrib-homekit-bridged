@@ -98,7 +98,7 @@
         margin: 0 0 8px;
     }
 
-    .nrchkb-editor .nrchkb-plugin-section summary {
+    .nrchkb-editor .nrchkb-plugin-section > summary {
         display: flex;
         align-items: center;
         gap: 6px;
@@ -106,8 +106,41 @@
         list-style: none;
     }
 
-    .nrchkb-editor .nrchkb-plugin-section summary::-webkit-details-marker {
-        display: none;
+    .nrchkb-editor .nrchkb-plugin-section .form-row > .nrchkb-plugin-instance-textarea {
+        width: 100% !important;
+        resize: vertical;
+    }
+
+    .nrchkb-editor .nrchkb-plugin-section .nrchkb-plugin-instance-help {
+        margin: 0;
+        text-align: left;
+    }
+
+    .nrchkb-editor .nrchkb-plugin-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-bottom: 8px;
+    }
+
+    .nrchkb-editor .nrchkb-plugin-actions .nrchkb-destructive {
+        margin-left: auto;
+        color: var(--red-ui-text-color-error, #b61c27);
+    }
+
+    .nrchkb-editor .nrchkb-plugin-result {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: 4px 10px;
+        overflow-wrap: anywhere;
+    }
+
+    .nrchkb-editor .nrchkb-plugin-result:not(:empty) {
+        margin-bottom: 8px;
+    }
+
+    .nrchkb-editor .nrchkb-plugin-result > span {
+        grid-column: 1 / -1;
     }
 
     .nrchkb-editor .nrchkb-plugin-title {

@@ -6,5 +6,4 @@ export const NRCHKB_NODE_TYPES = new Set<string>([
     'homekit-service2',
     'homekit-status',
     'homekit-plugin-instance',
-    'homekit-unifi-controller',
 ])

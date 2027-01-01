@@ -13,7 +13,38 @@ export function registerPlugins(ctx: ApiContext) {
             registerNodeRedPlugins(RED)
             registerEmbeddedPlugins()
             res.setHeader('Content-Type', 'application/json')
-            res.json(listPlugins().map((plugin) => plugin.metadata))
+
+            const available = listPlugins().map((plugin) => plugin.metadata)
+            const unsupported = (
+                RED.plugins?.getByType?.('nrchkb-homekit-plugin') ?? []
+            )
+                .map((definition) => definition.metadata)
+                .filter(
+                    (metadata) =>
+                        metadata &&
+                        metadata.apiVersion !== undefined &&
+                        metadata.apiVersion !== 1 &&
+                        !available.some((plugin) => plugin.id === metadata.id)
+                )
+                .map(
+                    ({
+                        id,
+                        packageName,
+                        displayName,
+                        version,
+                        apiVersion,
+                    }) => ({
+                        id,
+                        packageName,
+                        displayName,
+                        version,
+                        apiVersion,
+                        capabilities: {},
+                        description:
+                            'Unsupported plugin API. Install a release compatible with API 1.',
+                    })
+                )
+            res.json([...available, ...unsupported])
         }
     )
 

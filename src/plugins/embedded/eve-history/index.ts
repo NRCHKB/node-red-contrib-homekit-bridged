@@ -35,9 +35,26 @@ const defaults = {
     days: 30,
     limit: 10000,
 }
-const policies = ['timeout', 'hold', 'fresh']
-const options = (items: string[]) =>
-    items.map((value) => ({ value, label: value }))
+const profileLabels: Record<Profile, string> = {
+    weather: 'Weather',
+    energy: 'Energy',
+    room: 'Room (CO₂)',
+    room2: 'Room 2 (VOC)',
+    door: 'Door',
+    motion: 'Motion',
+    switch: 'Switch',
+    aqua: 'Aqua',
+    thermo: 'Thermo',
+}
+const policies = {
+    timeout: 'Reuse until timeout',
+    hold: 'Keep last reading',
+    fresh: 'Require a fresh reading',
+}
+const periodic = ['weather', 'room', 'room2', 'thermo']
+const withReadings = [...periodic, 'energy', 'aqua']
+const options = (labels: Record<string, string>) =>
+    Object.entries(labels).map(([value, label]) => ({ value, label }))
 export const metadata = {
     id: 'nrchkb-eve-history:eve-history',
     packageName: 'nrchkb-eve-history',
@@ -54,7 +71,9 @@ export const metadata = {
         defaultConfig: defaults,
         actions: {
             itemsKey: 'records',
-            title: 'Statistics and management (deployed history)',
+            title: 'Statistics and Management',
+            description:
+                'These actions use deployed history. Import and Reset take effect immediately, even if you cancel this edit.',
             buttons: [
                 { action: 'stats', label: 'Refresh' },
                 { action: 'export', label: 'Export', file: 'download' },
@@ -68,6 +87,7 @@ export const metadata = {
                 {
                     action: 'reset',
                     label: 'Reset',
+                    destructive: true,
                     confirm:
                         'Clear all deployed history for this accessory profile?',
                 },
@@ -76,43 +96,75 @@ export const metadata = {
         sections: [
             {
                 title: 'General',
-                collapsed: false,
+                description:
+                    'Choose a history profile and its measurement sources.',
                 fields: [
                     {
                         path: 'profile',
                         label: 'Profile',
+                        icon: 'fa-list',
                         type: 'select',
-                        options: options(Object.keys(profiles)),
+                        options: options(profileLabels),
                     },
                     {
                         path: 'mapping',
                         label: 'Mapping (JSON)',
+                        icon: 'fa-code',
+                        description:
+                            'Leave {} for automatic characteristic matching.',
                         type: 'textarea',
                     },
                 ],
             },
             {
                 title: 'Sampling',
-                collapsed: true,
                 description:
-                    'Energy uses 600 seconds. Events record transitions.',
+                    'Energy uses a fixed 600-second interval. Door, Motion, Switch and Aqua record state changes.',
                 fields: [
-                    { path: 'interval', label: 'Interval (s)', type: 'number' },
+                    {
+                        path: 'interval',
+                        label: 'Sampling Interval (seconds)',
+                        icon: 'fa-clock-o',
+                        visibleWhen: { profile: periodic },
+                        type: 'number',
+                    },
                     {
                         path: 'policy',
-                        label: 'Stale data',
+                        label: 'Stale Data Policy',
+                        icon: 'fa-refresh',
+                        visibleWhen: { profile: withReadings },
                         type: 'select',
                         options: options(policies),
                     },
-                    { path: 'timeout', label: 'Timeout (s)', type: 'number' },
+                    {
+                        path: 'timeout',
+                        label: 'Timeout (seconds)',
+                        icon: 'fa-hourglass-end',
+                        visibleWhen: {
+                            profile: withReadings,
+                            policy: ['timeout', 'fresh'],
+                        },
+                        type: 'number',
+                    },
                 ],
             },
             {
                 title: 'Storage',
-                collapsed: true,
+                description:
+                    'The oldest records expire when either limit is reached.',
                 fields: [
-                    { path: 'days', label: 'Days', type: 'number' },
-                    { path: 'limit', label: 'Max records', type: 'number' },
+                    {
+                        path: 'days',
+                        label: 'Retention (days)',
+                        icon: 'fa-calendar',
+                        type: 'number',
+                    },
+                    {
+                        path: 'limit',
+                        label: 'Maximum Records',
+                        icon: 'fa-database',
+                        type: 'number',
+                    },
                 ],
             },
         ],
@@ -125,7 +177,10 @@ export const factory = {
         if (accessory.services.some((s) => s.UUID === EveHistoryData.UUID))
             throw Error('Only one Eve History instance per accessory')
         const c = { ...defaults, ...config }
-        if (!Object.hasOwn(profiles, c.profile) || !policies.includes(c.policy))
+        if (
+            !Object.hasOwn(profiles, c.profile) ||
+            !Object.keys(policies).includes(c.policy)
+        )
             throw Error('Invalid Eve History profile or policy')
         const profile = c.profile as Profile
         const mapping: Mapping = JSON.parse(c.mapping || '{}')
@@ -236,15 +291,28 @@ async function manage(history: History, input: unknown) {
     } else if (action === 'reset') await history.command({ reset: { confirm } })
     else if (action !== 'stats') throw Error('Unknown editor action')
     const stats = await history.command({ stats: true })
-    if (!('count' in stats)) throw Error('Statistics unavailable')
+    if (!('count' in stats) || stats.bytes === undefined)
+        throw Error('Statistics unavailable')
     const date = (time?: number) =>
-        time ? new Date(time * 1000).toISOString() : '—'
+        time
+            ? new Date(time * 1000).toISOString().slice(0, 19).replace('T', ' ')
+            : '—'
     return {
+        rows: {
+            'Deployed profile': profileLabels[history.profile],
+            'History records': String(stats.count),
+            'Storage size':
+                stats.bytes < 1024
+                    ? stats.bytes + ' bytes'
+                    : (stats.bytes / 1024).toFixed(1) + ' KiB',
+            'Oldest (UTC)': date(stats.oldest),
+            'Latest (UTC)': date(stats.newest),
+        },
         message: [
             stats.profile,
             stats.count + ' records',
             stats.bytes + ' bytes on disk',
-            date(stats.oldest) + ' – ' + date(stats.newest),
+            date(stats.oldest) + ' – ' + date(stats.newest) + ' UTC',
         ].join(' · '),
     }
 }

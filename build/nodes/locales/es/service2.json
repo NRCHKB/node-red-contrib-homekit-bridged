@@ -101,6 +101,10 @@
             "versionLoadFailed": "No se pudo cargar la informacion de version de NRCHKB."
         },
         "plugins": {
+            "recommended": "Recomendados",
+            "findPalette": "Buscar en la paleta",
+            "searchPalette": "Buscar más plugins en el gestor de paleta",
+            "paletteUnavailable": "Gestor de paleta no disponible.",
             "addPlugin": "Agregar plugin",
             "alreadyAdded": "Ya agregado",
             "by": "por",
@@ -219,17 +223,6 @@
             "serializedService": "servicio serializado",
             "serviceNode": "Nodo de servicio",
             "targetService": "Servicio de destino"
-        },
-        "unifi": {
-            "address": "Direccion",
-            "allowSelfSigned": "Permitir certificados autofirmados",
-            "application": "Aplicacion",
-            "namePlaceholder": "UniFi Protect",
-            "overrideAddress": "Sobrescribir direccion",
-            "overrideAddressPlaceholder": "Direccion opcional de livestream",
-            "password": "Contrasena",
-            "title": "Controlador UniFi",
-            "username": "Usuario"
         }
     }
 }

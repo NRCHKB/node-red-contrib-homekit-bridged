@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import type {
     CharacteristicEventTypes,
@@ -6,11 +7,6 @@ import type {
 } from '@homebridge/hap-nodejs'
 import { logger } from '@nrchkb/logger'
 import storage, { type InitOptions } from 'node-persist'
-import {
-    validate as uuidValidate,
-    version as uuidVersion,
-    v4 as uuidv4,
-} from 'uuid'
 
 import NRCHKBError from './NRCHKBError'
 import type { SerializedHostType } from './types/storage/SerializedHostType'
@@ -66,7 +62,7 @@ export class Storage {
     }
 
     static saveCallback(eventCallback: EventCallback, ttl = 10000) {
-        const callbackID = uuidv4()
+        const callbackID = randomUUID()
 
         // Warn if callback storage is approaching capacity
         const currentSize = Storage.memoryStorage.size
@@ -204,6 +200,11 @@ export class Storage {
     }
 
     static uuid4Validate(uuid: string) {
-        return uuidValidate(uuid) && uuidVersion(uuid) === 4
+        return (
+            typeof uuid === 'string' &&
+            /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+                uuid
+            )
+        )
     }
 }

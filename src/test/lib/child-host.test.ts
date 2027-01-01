@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { request } from 'node:http'
 import path from 'node:path'
 import { Characteristic } from '@homebridge/hap-nodejs'
@@ -30,7 +30,6 @@ const standalone = require('../../../build/nodes/standalone')
 const service = require('../../../build/nodes/service')
 const service2 = require('../../../build/nodes/service2')
 const pluginInstance = require('../../../build/nodes/plugin-instance')
-const unifiController = require('../../../build/nodes/unifi-controller')
 
 const http = (port: number, method: string, route: string, body?: object) =>
     new Promise<any>((resolve, reject) => {
@@ -126,7 +125,6 @@ describe('isolated host processes with real HAP sockets', () => {
                 service,
                 service2,
                 pluginInstance,
-                unifiController,
                 ...(extra?.modules ?? []),
             ],
             flow.flow,
@@ -584,52 +582,20 @@ describe('isolated host processes with real HAP sockets', () => {
             directories.push(directory)
             const packageName = path.basename(directory)
             const pluginId = `${packageName}:fixture`
-            const metadata = {
-                id: pluginId,
-                packageName,
-                pluginName: 'fixture',
-                displayName: 'Fixture',
-                author: 'Test',
-                version: '1.0.0',
-                description: 'Worker isolation test',
-                capabilities: {},
-                attachment: 'config-node',
-            }
+            const fixture = path.resolve('test/fixtures/nrchkb-plugin-fixture')
+            await cp(fixture, directory, { recursive: true })
             await writeFile(
                 path.join(directory, 'package.json'),
                 JSON.stringify({
+                    ...require(path.join(fixture, 'package.json')),
                     name: packageName,
-                    version: '1.0.0',
-                    'node-red': { plugins: { fixture: 'plugin.cjs' } },
                 })
             )
-            await writeFile(
-                path.join(directory, 'plugin.cjs'),
-                `
-            const { Service, Characteristic } = require('@homebridge/hap-nodejs');
-            let registrations = 0;
-            module.exports = RED => {
-                if (++registrations > 1) throw new Error('Plugin registered twice');
-                RED.plugins.registerPlugin(${JSON.stringify(packageName)}, {
-                type: 'nrchkb-homekit-plugin', metadata: ${JSON.stringify(metadata)},
-                factory: { attach(context) {
-                    const controller = context.RED.nodes.getNode(context.config.controller);
-                    if (controller.credentials.username !== 'fixture-user' || controller.credentials.password !== 'fixture-password') throw new Error('Fixture credentials missing');
-                    const name = 'Fixture for ' + context.serviceInformation.name;
-                    const subtype = context.serviceInformation.UUID + ':fixture';
-                    const service = context.accessory.getServiceById(Service.Switch, subtype)
-                        ?? context.accessory.addService(Service.Switch, name, subtype);
-                    service.setCharacteristic(Characteristic.Name, name);
-                    service.getCharacteristic(Characteristic.On).value = process.pid !== context.config.parentPid;
-                    return service;
-                } }
-            }); };
-        `
-            )
-            const registration = require(path.join(directory, 'plugin.cjs'))
+            const registration = require(path.join(directory, 'plugin.js'))
             // The Node-RED helper deliberately no-ops plugin registration. Supply
             // its missing registry surface; the child still loads the real module.
             const registry = (RED: any) => {
+                require(path.join(directory, 'server.js'))(RED)
                 const definitions: any[] = []
                 registration({
                     ...RED,
@@ -656,14 +622,14 @@ describe('isolated host processes with real HAP sockets', () => {
                         id: 'fixture-plugin',
                         type: 'homekit-plugin-instance',
                         pluginId,
-                        controller: 'fixture-controller',
+                        'ref_fixture-server_controller': 'fixture-controller',
                         pluginConfig: JSON.stringify({
                             parentPid: process.pid,
                         }),
                     })
                     flow.push({
                         id: 'fixture-controller',
-                        type: 'homekit-unifi-controller',
+                        type: 'fixture-server',
                         address: '127.0.0.1',
                     })
                 },

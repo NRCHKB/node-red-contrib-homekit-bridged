@@ -1,7 +1,11 @@
 import { renderPluginActions } from './plugin-actions'
 import { mergePluginConfig, normalizePlugins } from './plugin-config'
 import type { pluginDraft } from './plugin-draft'
-import { loadDynamicPluginSelect, renderPluginField } from './plugin-fields'
+import {
+    bindPluginVisibility,
+    loadDynamicPluginSelect,
+    renderPluginField,
+} from './plugin-fields'
 import { pluginPicker } from './plugin-picker'
 import { pluginSlots } from './plugin-slots'
 import {
@@ -64,12 +68,15 @@ export function pluginRenderer(
         editorSections.forEach(function (editorSection) {
             let target = body
             if (typeof editorSection.collapsed === 'boolean') {
-                target = $('<details/>')
+                const panel = $('<details/>', { class: 'nrchkb-section' })
                     .prop('open', !editorSection.collapsed)
                     .appendTo(body)
                 $('<summary/>')
                     .text(editorSection.title ?? '')
-                    .appendTo(target)
+                    .appendTo(panel)
+                target = $('<div/>', { class: 'nrchkb-section-body' }).appendTo(
+                    panel
+                )
             }
             if (target === body && editorSection.title) {
                 $('<div/>', { class: 'nrchkb-plugin-overview-name' })
@@ -88,6 +95,7 @@ export function pluginRenderer(
             })
         })
 
+        bindPluginVisibility(section)
         if (plugin && editor?.actions)
             renderPluginActions(node, body, plugin, editor.actions)
         section.data('pluginEntry', $.extend(true, {}, entry, { config }))

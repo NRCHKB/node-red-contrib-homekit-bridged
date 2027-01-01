@@ -59,6 +59,7 @@ const loadEditorDefinition = (filename: string, nodeType: string) => {
         $: Object.assign(jqueryStub, {
             getJSON: (url: string, callback: (plugins: unknown[]) => void) => {
                 if (url === 'nrchkb/plugins') pluginCallback = callback
+                return { fail: () => undefined }
             },
         }),
         document: { getElementById: () => null },

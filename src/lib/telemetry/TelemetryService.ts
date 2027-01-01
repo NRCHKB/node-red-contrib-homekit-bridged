@@ -1,6 +1,6 @@
+import { randomUUID } from 'node:crypto'
 import * as path from 'node:path'
 import type { NodeAPI } from 'node-red'
-import { v4 as uuidv4 } from 'uuid'
 import { scopedLoggerForLevel } from '../utils/LogUtils'
 import {
     hasAnyEnabledScope,
@@ -116,7 +116,7 @@ export class TelemetryService {
             nextState.lastSentAt = this.state.lastSentAt
         }
         if (anyEnabled) {
-            nextState.distinct_id = this.state.distinct_id ?? uuidv4()
+            nextState.distinct_id = this.state.distinct_id ?? randomUUID()
         }
         const previousState = this.state
         this.state = nextState

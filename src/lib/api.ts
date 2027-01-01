@@ -7,7 +7,6 @@ import { registerPairing } from './api/Pairing'
 import { registerPlugins } from './api/Plugins'
 import { registerServices } from './api/Services'
 import { registerTelemetry } from './api/Telemetry'
-import { registerUnifi } from './api/Unifi'
 import { registerCleanup } from './runtime/ValueStore'
 import { scopedLoggerForLevel } from './utils/LogUtils'
 
@@ -248,7 +247,6 @@ const buildAPI = (RED: NodeAPI) => {
         }
         registerServices(context)
         registerPlugins(context)
-        registerUnifi(context)
         _initNRCHKBInfoAPI()
         _initAdvertiserRecommendationAPI()
         registerPairing(context)

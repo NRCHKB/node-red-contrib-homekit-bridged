@@ -52,9 +52,7 @@ the backup with the previous runtime/package versions if you need to roll back.
   publishing, so late services retain their HomeKit identity. Send setup messages to
   every service configured to wait; a missing setup message or failed service setup
   can keep the whole host unpublished.
-- **UniFi cameras:** The embedded UniFi Protect 8.5.3 plugin requires UniFi Protect
-  7 or later on the controller. In the plugin instance, select the camera to
-  attach to the Service 2 accessory.
+- **Breaking change for UniFi cameras** — Back up your flows and credentials before upgrading. The embedded plugin and its controller type have been removed. Install `@nrchkb/nrchkb-plugin-unifi-protect` from Palette Manager, recreate the controller with its credentials and deploy it. Replace each old camera plugin instance in Service 2, select its camera again, and remove obsolete config nodes. The new IDs have no aliases. Protect 7 or later is required.
 - **HomeKit upgrade:** HAP-NodeJS 2.4.0 refreshes each accessory's configuration
   in the Home app on first start and retains pairings. Changes to a camera's
   Record Audio, status light, and Manually Disabled settings require a Home

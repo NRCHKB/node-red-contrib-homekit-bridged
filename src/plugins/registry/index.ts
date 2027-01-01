@@ -27,6 +27,12 @@ const assertNonEmpty = (field: string, value: unknown): void => {
 export const validatePluginMetadata = (
     metadata: NRCHKBPluginMetadata
 ): NRCHKBPluginMetadata => {
+    if (metadata.apiVersion !== undefined && metadata.apiVersion !== 1)
+        throw new Error(
+            'Unsupported plugin API version ' +
+                metadata.apiVersion +
+                '. This host supports API 1.'
+        )
     assertNonEmpty('packageName', metadata.packageName)
     assertNonEmpty('pluginName', metadata.pluginName)
     assertNonEmpty('displayName', metadata.displayName)
@@ -92,6 +98,18 @@ export const validatePluginMetadata = (
                     !Array.isArray(section.fields) ||
                     section.fields.some(
                         (field) =>
+                            (field.visibleWhen !== undefined &&
+                                (!field.visibleWhen ||
+                                    typeof field.visibleWhen !== 'object' ||
+                                    Array.isArray(field.visibleWhen) ||
+                                    Object.values(field.visibleWhen).some(
+                                        (values) =>
+                                            !Array.isArray(values) ||
+                                            values.some(
+                                                (value) =>
+                                                    typeof value !== 'string'
+                                            )
+                                    ))) ||
                             typeof field.path !== 'string' ||
                             field.path.trim().length === 0 ||
                             typeof field.label !== 'string' ||
@@ -253,7 +271,11 @@ export const registerNodeRedPlugins = (RED?: NodeRedPluginHost): void => {
     const nodeRedPlugins = RED?.plugins?.getByType(NRCHKB_NODE_RED_PLUGIN_TYPE)
 
     nodeRedPlugins?.forEach((definition) => {
-        if (!definition.factory || registry.has(definition.metadata.id)) {
+        if (
+            !definition?.metadata ||
+            !definition.factory ||
+            registry.has(definition.metadata.id)
+        ) {
             return
         }
 
@@ -285,3 +307,20 @@ export type {
     NRCHKBPluginUpstreamMetadata,
     NRCHKBRegisteredPlugin,
 } from './types'
+
+declare module '@node-red/registry' {
+    interface PluginDefinition<TPluginDef> {
+        metadata?: NRCHKBPluginMetadata
+        factory?: NRCHKBPluginFactory
+    }
+
+    interface NodeAPIPlugins {
+        getByType(
+            type: 'nrchkb-homekit-plugin'
+        ): NRCHKBNodeRedPluginDefinition[]
+        registerPlugin<TConfig>(
+            id: string,
+            definition: NRCHKBNodeRedPluginDefinition<TConfig>
+        ): void
+    }
+}

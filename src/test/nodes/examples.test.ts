@@ -18,9 +18,20 @@ describe('Bundled examples', () => {
         encoding: 'utf8',
     }).filter((file) => file.endsWith('.json'))
     it.each(examples)('initializes the HomeKit nodes in %s', async (file) => {
-        const flow: (TestFlowNode & { pinCode?: string })[] = JSON.parse(
-            readFileSync(join('examples', file), 'utf8')
-        )
+        const flow: (TestFlowNode & {
+            pinCode?: string
+            payloadType?: string
+            payload?: string
+        })[] = JSON.parse(readFileSync(join('examples', file), 'utf8'))
+        // The editor validates this field even when props omits msg.payload.
+        for (const node of flow) {
+            if (node.type === 'inject' && node.payloadType === 'json') {
+                expect(
+                    () => JSON.parse(node.payload ?? ''),
+                    node.id
+                ).not.toThrow()
+            }
+        }
         const nodes = flow.filter((n) => n.type.startsWith('homekit-'))
         const services = nodes.filter((n) => n.type === 'homekit-service2')
         expect(services.length).toBeGreaterThan(0)
@@ -29,7 +40,10 @@ describe('Bundled examples', () => {
         expect(bridge?.pinCode).toMatch(/^\d{4}-\d{4}$/)
         for (const service of services) {
             expect(service.outputMode).toBe('events')
-            expect(service.wires).toHaveLength(1)
+            const hasPlugins =
+                Array.isArray(service.plugins) && service.plugins.length > 0
+            expect(hasPlugins ? [1, 2] : [1]).toContain(service.wires?.length)
+            expect(service.outputs).toBe(service.wires?.length)
             for (const target of service.wires?.flat() ?? []) {
                 expect(flow.some((n) => n.id === target)).toBe(true)
             }

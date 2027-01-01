@@ -9,6 +9,7 @@ import {
 } from '@homebridge/hap-nodejs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EveHistoryData, EveS2R1, EveS2R2, EveS2W1 } from './hap'
+import { factory } from './index'
 import { encode, expose, validate } from './protocol'
 import { Sampler } from './sampling'
 import { History, now } from './store'
@@ -23,6 +24,42 @@ describe('Eve History', () => {
         await rm(dir, { recursive: true, force: true })
     })
     const store = () => new History(join(dir, 'data.json'), 'switch', 1, 2)
+    it('reports the deployed profile and updates statistics after import and reset', async () => {
+        const register = vi.fn()
+        await factory.attach({
+            accessory: new Accessory('Test', uuid.generate('editor')),
+            config: { profile: 'switch' },
+            runtime: {
+                closing: false,
+                storagePath: () => dir,
+                register,
+                warn: vi.fn(),
+                error: vi.fn(),
+            },
+        })
+        const { admin, detach } = register.mock.calls[0][0]
+        try {
+            const empty = await admin({ action: 'stats' })
+            expect(empty.rows).toMatchObject({
+                'Deployed profile': 'Switch',
+                'History records': '0',
+                'Oldest (UTC)': '—',
+            })
+            const records = [{ time: now(), status: 1 }]
+            const result = await admin({
+                action: 'import',
+                confirm: true,
+                data: { profile: 'switch', records },
+            })
+            expect(result.rows['History records']).toBe('1')
+            expect(result.rows['Latest (UTC)']).not.toBe('—')
+            expect((await admin({ action: 'export' })).items).toEqual(records)
+            const reset = await admin({ action: 'reset', confirm: true })
+            expect(reset.rows['History records']).toBe('0')
+        } finally {
+            await detach()
+        }
+    })
     it('encodes reference layouts, negative temperatures and scaled power', () => {
         const time = now()
         const vectors = [

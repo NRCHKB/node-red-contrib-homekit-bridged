@@ -36,6 +36,8 @@ const fields = [
     ['validValues', 'fa-check-square-o', 'validValues', 'Valid Values', 'text'],
 ] as const
 function uuidv4() {
+    if (crypto.randomUUID) return crypto.randomUUID()
+    // Node-RED editors served over plain HTTP may lack randomUUID.
     return '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (digit) =>
         (
             Number(digit) ^

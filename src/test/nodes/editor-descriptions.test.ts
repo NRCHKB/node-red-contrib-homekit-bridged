@@ -7,7 +7,12 @@ import { editorScripts } from '../test-utils/editor-scripts'
 it('preserves node and config descriptions on flow load and node addition (#591)', () => {
     const definitions = new Map<
         string,
-        { info: () => string; onadd?: () => void }
+        {
+            info: () => string
+            onadd?: () => void
+            category?: string
+            nrchkbConfigFields?: string[]
+        }
     >()
     const events = new EventEmitter()
     const nodes = [
@@ -34,6 +39,7 @@ it('preserves node and config descriptions on flow load and node addition (#591)
         RED: {
             events,
             nodes: {
+                registry: { getNodeTypes: () => [...definitions.keys()] },
                 getType: definitions.get.bind(definitions),
                 registerType: definitions.set.bind(definitions),
                 eachNode: nodes.forEach.bind(nodes),
@@ -57,7 +63,7 @@ it('preserves node and config descriptions on flow load and node addition (#591)
                 vm.runInContext(script, context, { filename: file })
             }
         }
-        expect(definitions.size).toBe(8)
+        expect(definitions.size).toBe(7)
         events.emit('flows:loaded')
         vi.advanceTimersByTime(0)
         expect({ nodes, configs }).toStrictEqual(before)
@@ -78,6 +84,22 @@ it('preserves node and config descriptions on flow load and node addition (#591)
             }
             expect(node).toStrictEqual({ type })
         }
+        // A newly installed plugin must expose a typed reference even though
+        // Node-RED has already parsed the plugin instance's original defaults.
+        definitions.set('fixture-server', {
+            info: () => '',
+            category: 'config',
+            nrchkbConfigFields: ['server'],
+        })
+        events.emit('registry:node-type-added', 'fixture-server')
+        expect(definitions.get('homekit-plugin-instance')).toMatchObject({
+            defaults: {
+                'ref_fixture-server_server': {
+                    type: 'fixture-server',
+                    _type: { types: ['fixture-server'], array: false },
+                },
+            },
+        })
     } finally {
         vi.useRealTimers()
     }

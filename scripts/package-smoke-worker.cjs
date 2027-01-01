@@ -42,6 +42,28 @@ const drain = () => new Promise((resolve) => setImmediate(resolve))
         const { homebridgeCameraFfmpegPluginFactory } = fromPackage(
             './build/plugins/embedded/homebridge-camera-ffmpeg'
         )
+
+        const fixture = require(
+            path.join(__dirname, 'node_modules/nrchkb-plugin-fixture')
+        )
+        const registry = fromPackage('./build/plugins/registry')
+        fixture({
+            plugins: {
+                registerPlugin: (
+                    /** @type {string} */ id,
+                    /** @type {any} */ definition
+                ) => {
+                    assert.equal(id, 'nrchkb-plugin-fixture:fixture')
+                    registry.registerNodeRedPlugins({
+                        plugins: { getByType: () => [definition] },
+                    })
+                    assert.equal(
+                        registry.getPlugin(id).metadata.attachment,
+                        'config-node'
+                    )
+                },
+            },
+        })
         const cameraName = 'Packaged camera'
         const camera = new Accessory(cameraName, uuid.generate(cameraName))
         const stream = await homebridgeCameraFfmpegPluginFactory.attach({

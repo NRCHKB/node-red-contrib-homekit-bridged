@@ -7,10 +7,6 @@ import {
     HOMEBRIDGE_CAMERA_FFMPEG_PLUGIN_ID,
     registerHomebridgeCameraFfmpegPlugin,
 } from './homebridge-camera-ffmpeg'
-import {
-    HOMEBRIDGE_UNIFI_PROTECT_PLUGIN_ID,
-    registerHomebridgeUniFiProtectPlugin,
-} from './homebridge-unifi-protect'
 
 // A portable embedded plugin ships its own Node-RED entry and a plugin.js descriptor.
 export const embeddedPlugins: NRCHKBRegisteredPlugin[] = readdirSync(
@@ -28,9 +24,6 @@ export const registerEmbeddedPlugins = (): void => {
     if (!getPlugin(HOMEBRIDGE_CAMERA_FFMPEG_PLUGIN_ID)) {
         registerHomebridgeCameraFfmpegPlugin()
     }
-    if (!getPlugin(HOMEBRIDGE_UNIFI_PROTECT_PLUGIN_ID)) {
-        registerHomebridgeUniFiProtectPlugin()
-    }
 }
 
 export {
@@ -39,11 +32,3 @@ export {
     HOMEBRIDGE_CAMERA_FFMPEG_PLUGIN_NAME,
     mapLegacyCameraConfigToPluginConfig,
 } from './homebridge-camera-ffmpeg'
-
-export {
-    createHomebridgeUniFiProtectCleanup,
-    createHomebridgeUniFiProtectPluginEntry,
-    ensureHomebridgePlatformAccessoryShape,
-    HOMEBRIDGE_UNIFI_PROTECT_PLUGIN_ID,
-    HOMEBRIDGE_UNIFI_PROTECT_PLUGIN_NAME,
-} from './homebridge-unifi-protect'

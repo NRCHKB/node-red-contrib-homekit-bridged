@@ -24,7 +24,8 @@ export function mountPlugins(
         availablePlugins,
         selectServiceName,
         () => readPluginsFromList(),
-        (entry) => addPluginEntry(entry)
+        (entry) => addPluginEntry(entry),
+        (open) => refreshPlugins(open)
     )
     const {
         getPluginMetadata,
@@ -218,43 +219,71 @@ export function mountPlugins(
 
     setPluginEntries(node.plugins)
 
-    $.getJSON('nrchkb/plugins', function (plugins: Plugin[]) {
-        if (pluginInput[0] !== $('#node-input-plugins')[0]) return
-        const commands = new Set(
-            plugins
-                .filter((p) => p.capabilities?.commands === true)
-                .map((p) => p.id)
-        )
-        pluginInput.data(
-            'hasCommands',
-            function (value: unknown, slots: string[]) {
-                return (
-                    normalizePlugins(value).some((entry) =>
-                        commands.has(entry?.id)
-                    ) ||
-                    slots.some((id) =>
-                        commands.has(RED.nodes.node(id)?.pluginId ?? '')
+    let revision = 0
+    let initialized = false
+    function refreshPlugins(open?: () => void) {
+        const request = ++revision
+        $.getJSON('nrchkb/plugins', function (plugins: Plugin[]) {
+            if (request !== revision) return
+            if (pluginInput[0] !== $('#node-input-plugins')[0]) return
+            const commands = new Set(
+                plugins
+                    .filter((p) => p.capabilities?.commands === true)
+                    .map((p) => p.id)
+            )
+            pluginInput.data(
+                'hasCommands',
+                function (value: unknown, slots: string[]) {
+                    return (
+                        normalizePlugins(value).some((entry) =>
+                            commands.has(entry?.id)
+                        ) ||
+                        slots.some((id) =>
+                            commands.has(RED.nodes.node(id)?.pluginId ?? '')
+                        )
                     )
-                )
-            }
-        )
-        availablePlugins.push(...plugins)
-        availablePlugins.sort(function (left, right) {
-            return getPluginDisplayLabel(left).localeCompare(
-                getPluginDisplayLabel(right),
-                undefined,
-                {
-                    numeric: true,
-                    sensitivity: 'base',
                 }
             )
+            availablePlugins.splice(0, availablePlugins.length, ...plugins)
+            availablePlugins.sort(function (left, right) {
+                return getPluginDisplayLabel(left).localeCompare(
+                    getPluginDisplayLabel(right),
+                    undefined,
+                    {
+                        numeric: true,
+                        sensitivity: 'base',
+                    }
+                )
+            })
+            if (initialized) {
+                open?.()
+                return
+            }
+            initialized = true
+            if (selectServiceName.val() === 'Camera') {
+                ensureCameraPluginEntry()
+            }
+            renderPluginSections()
+
+            syncPluginsInput()
+            open?.()
+        }).fail(() => {
+            if (
+                request !== revision ||
+                pluginInput[0] !== $('#node-input-plugins')[0]
+            )
+                return
+            RED.notify(
+                nrchkbText(
+                    'plugins.metadataLoadFailed',
+                    'Unable to load NRCHKB plugin metadata.'
+                ),
+                'warning'
+            )
+            open?.()
         })
-        if (selectServiceName.val() === 'Camera') {
-            ensureCameraPluginEntry()
-        }
-        renderPluginSections()
-        syncPluginsInput()
-    })
+    }
+    refreshPlugins()
 
     return {
         ensureCameraPluginEntry,

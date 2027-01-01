@@ -322,17 +322,6 @@
             "serializedService": "serialized service",
             "serviceNode": "Service Node",
             "targetService": "Target Service"
-        },
-        "unifi": {
-            "address": "Address",
-            "allowSelfSigned": "Allow self-signed certificates",
-            "application": "Application",
-            "namePlaceholder": "UniFi Protect",
-            "overrideAddress": "Override Address",
-            "overrideAddressPlaceholder": "Optional livestream address",
-            "password": "Password",
-            "title": "UniFi Controller",
-            "username": "Username"
         }
     }
 }

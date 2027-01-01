@@ -45,7 +45,6 @@
             "service": "build/nodes/service.js",
             "service2": "build/nodes/service2.js",
             "status": "build/nodes/status.js",
-            "unifi-controller": "build/nodes/unifi-controller.js",
             "plugin-instance": "build/nodes/plugin-instance.js"
         },
         "plugins": {
@@ -64,12 +63,10 @@
         "@homebridge/hap-nodejs": "2.4.0",
         "@nrchkb/logger": "~3.3.0",
         "homebridge": "2.6.0",
-        "homebridge-unifi-protect": "8.5.3",
         "homekit-code": "^1.2.13",
         "node-persist": "^3.1.3",
         "posthog-node": "^6.15.0",
-        "semver": "~7.8.6",
-        "uuid": "~14.0.3"
+        "semver": "~7.8.6"
     },
     "devDependencies": {
         "@biomejs/biome": "2.6.12",
@@ -81,7 +78,6 @@
         "@types/node-red": "^1.3.5",
         "@types/node-red-node-test-helper": "^0.3.5",
         "@types/semver": "^7.8.0",
-        "@types/uuid": "^10.0.0",
         "@vitest/coverage-v8": "5.1.2",
         "concurrently": "10.1.0",
         "del-cli": "^8.0.1",
@@ -112,6 +108,10 @@
         "/docs",
         "/src/plugins/embedded/*/*.md",
         "/examples",
+        "/plugin-api.d.ts",
+        "/src/shared/PluginMetadata.ts",
+        "/src/plugins/registry/types.ts",
+        "/registered-plugins.json",
         "CHANGELOG.md"
     ],
     "allowScripts": {

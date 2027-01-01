@@ -1,0 +1,24 @@
+{
+    "version": 1,
+    "plugins": [
+        {
+            "package": "nrchkb-eve-history",
+            "displayName": "Eve History",
+            "embedded": true
+        },
+        {
+            "package": "node-red-contrib-homekit-bridged",
+            "displayName": "Homebridge Camera FFmpeg",
+            "embedded": true
+        },
+        {
+            "package": "@nrchkb/nrchkb-plugin-unifi-protect",
+            "displayName": "Homebridge UniFi Protect",
+            "description": "Use cameras from a UniFi Protect controller.",
+            "recommended": true,
+            "prerequisites": {
+                "serviceNames": ["Camera"]
+            }
+        }
+    ]
+}

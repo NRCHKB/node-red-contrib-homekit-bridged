@@ -1,0 +1,334 @@
+[
+    {
+        "id": "e7e0100000000000",
+        "type": "tab",
+        "label": "Eve Metered Outlet",
+        "disabled": false,
+        "info": "Change the public example PIN in the bridge before deploying. Open the Debug sidebar. These buttons simulate reports from a device. Connect the Events output to your own device logic for physical control.\n\nInject a load, then Off. Each report updates the Outlet and appends a timestamped JSON line to eve-outlet-demo.jsonl in Node-RED's working directory. Choose a writable location and plan log rotation before continuous use. The kWh reading comes from the meter.\n\nEve stores average watts only. Report watts regularly (e.g. every minute), including zero when off. Partial 10-minute windows are skipped. To see history immediately, append a simulated interval average, then query. Append changes history only.\n\nOpen an Inject node to inspect msg.nrchkb.plugins. Read success and data or error under msg.nrchkb.results['nrchkb-eve-history:eve-history']. Query and export return the first page in ascending time order. Increase offset for further pages.",
+        "env": []
+    },
+    {
+        "id": "e7e010000000000a",
+        "type": "comment",
+        "z": "e7e0100000000000",
+        "name": "Change the bridge PIN before deploy • Open this note for instructions",
+        "x": 330,
+        "y": 40,
+        "info": "Change the public example PIN in the bridge before deploying. Open the Debug sidebar. These buttons simulate reports from a device. Connect the Events output to your own device logic for physical control.\n\nInject a load, then Off. Each report updates the Outlet and appends a timestamped JSON line to eve-outlet-demo.jsonl in Node-RED's working directory. Choose a writable location and plan log rotation before continuous use. The kWh reading comes from the meter.\n\nEve stores average watts only. Report watts regularly (e.g. every minute), including zero when off. Partial 10-minute windows are skipped. To see history immediately, append a simulated interval average, then query. Append changes history only.\n\nOpen an Inject node to inspect msg.nrchkb.plugins. Read success and data or error under msg.nrchkb.results['nrchkb-eve-history:eve-history']. Query and export return the first page in ascending time order. Increase offset for further pages.",
+        "wires": []
+    },
+    {
+        "id": "e7e010000000000b",
+        "type": "inject",
+        "z": "e7e0100000000000",
+        "name": "On • 110 W",
+        "x": 170,
+        "y": 100,
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "{\"On\":true,\"OutletInUse\":true,\"Eve-Volt\":230,\"Eve-Ampere\":0.5,\"Eve-Watt\":110,\"Eve-Volt-Ampere\":115,\"Eve-Kilowatt-hour\":12.345}",
+        "payloadType": "json",
+        "wires": [["e7e0100000000001", "e7e0100000000007"]]
+    },
+    {
+        "id": "e7e010000000000c",
+        "type": "inject",
+        "z": "e7e0100000000000",
+        "name": "On • 230 W",
+        "x": 170,
+        "y": 150,
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "{\"On\":true,\"OutletInUse\":true,\"Eve-Volt\":230,\"Eve-Ampere\":1,\"Eve-Watt\":230,\"Eve-Volt-Ampere\":230,\"Eve-Kilowatt-hour\":12.355}",
+        "payloadType": "json",
+        "wires": [["e7e0100000000001", "e7e0100000000007"]]
+    },
+    {
+        "id": "e7e010000000000d",
+        "type": "inject",
+        "z": "e7e0100000000000",
+        "name": "Off • 0 W",
+        "x": 170,
+        "y": 200,
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "{\"On\":false,\"OutletInUse\":false,\"Eve-Volt\":230,\"Eve-Ampere\":0,\"Eve-Watt\":0,\"Eve-Volt-Ampere\":0,\"Eve-Kilowatt-hour\":12.355}",
+        "payloadType": "json",
+        "wires": [["e7e0100000000001", "e7e0100000000007"]]
+    },
+    {
+        "id": "e7e010000000000e",
+        "type": "inject",
+        "z": "e7e0100000000000",
+        "name": "Append 10 min avg • 75 W",
+        "x": 170,
+        "y": 280,
+        "props": [
+            {
+                "p": "nrchkb",
+                "v": "{\"plugins\":{\"nrchkb-eve-history:eve-history\":{\"command\":{\"append\":{\"power\":75}}}}}",
+                "vt": "json"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "str",
+        "wires": [["e7e0100000000001"]]
+    },
+    {
+        "id": "e7e0100000000007",
+        "type": "function",
+        "z": "e7e0100000000000",
+        "name": "Timestamp full report",
+        "x": 480,
+        "y": 100,
+        "func": "msg.payload = JSON.stringify({ time: new Date().toISOString(), ...msg.payload })\nreturn msg",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "wires": [["e7e0100000000008"]]
+    },
+    {
+        "id": "e7e0100000000008",
+        "type": "file",
+        "z": "e7e0100000000000",
+        "name": "Append meter log",
+        "x": 750,
+        "y": 100,
+        "filename": "eve-outlet-demo.jsonl",
+        "filenameType": "str",
+        "appendNewline": true,
+        "createDir": false,
+        "overwriteFile": "false",
+        "encoding": "utf8",
+        "wires": [["e7e0100000000009"]]
+    },
+    {
+        "id": "e7e0100000000009",
+        "type": "debug",
+        "z": "e7e0100000000000",
+        "name": "Saved report",
+        "x": 970,
+        "y": 100,
+        "active": true,
+        "tosidebar": true,
+        "complete": "payload",
+        "targetType": "msg",
+        "wires": []
+    },
+    {
+        "id": "e7e0100000000014",
+        "type": "comment",
+        "z": "e7e0100000000000",
+        "name": "Eve stores average watts per complete 10 min window",
+        "x": 600,
+        "y": 400,
+        "info": "",
+        "wires": []
+    },
+    {
+        "id": "e7e0100000000015",
+        "type": "comment",
+        "z": "e7e0100000000000",
+        "name": "Try Append then Query for an immediate result",
+        "x": 570,
+        "y": 440,
+        "info": "",
+        "wires": []
+    },
+    {
+        "id": "e7e010000000000f",
+        "type": "inject",
+        "z": "e7e0100000000000",
+        "name": "Query history",
+        "x": 170,
+        "y": 330,
+        "props": [
+            {
+                "p": "nrchkb",
+                "v": "{\"plugins\":{\"nrchkb-eve-history:eve-history\":{\"command\":{\"query\":{\"offset\":0,\"limit\":100}}}}}",
+                "vt": "json"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "str",
+        "wires": [["e7e0100000000001"]]
+    },
+    {
+        "id": "e7e0100000000010",
+        "type": "inject",
+        "z": "e7e0100000000000",
+        "name": "Statistics",
+        "x": 170,
+        "y": 380,
+        "props": [
+            {
+                "p": "nrchkb",
+                "v": "{\"plugins\":{\"nrchkb-eve-history:eve-history\":{\"command\":{\"stats\":true}}}}",
+                "vt": "json"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "str",
+        "wires": [["e7e0100000000001"]]
+    },
+    {
+        "id": "e7e0100000000011",
+        "type": "inject",
+        "z": "e7e0100000000000",
+        "name": "Export first 500",
+        "x": 170,
+        "y": 430,
+        "props": [
+            {
+                "p": "nrchkb",
+                "v": "{\"plugins\":{\"nrchkb-eve-history:eve-history\":{\"command\":{\"export\":{\"offset\":0,\"limit\":500}}}}}",
+                "vt": "json"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "str",
+        "wires": [["e7e0100000000001"]]
+    },
+    {
+        "id": "e7e0100000000001",
+        "type": "homekit-service2",
+        "z": "e7e0100000000000",
+        "isParent": true,
+        "hostType": "0",
+        "bridge": "e7e0100000000002",
+        "accessoryId": "",
+        "parentService": "",
+        "name": "Eve Metered Outlet",
+        "serviceName": "Outlet",
+        "topic": "",
+        "filter": false,
+        "logLevel": "inherit",
+        "manufacturer": "NRCHKB",
+        "model": "Demo",
+        "serialNo": "Demo-0100000000001",
+        "firmwareRev": "1.0.0",
+        "hardwareRev": "1.0.0",
+        "softwareRev": "1.0.0",
+        "characteristicProperties": "{\"Eve-Volt\":{},\"Eve-Ampere\":{},\"Eve-Watt\":{},\"Eve-Volt-Ampere\":{},\"Eve-Kilowatt-hour\":{}}",
+        "waitForSetupMsg": false,
+        "outputMode": "events",
+        "useEventCallback": false,
+        "plugins": [
+            {
+                "id": "nrchkb-eve-history:eve-history",
+                "config": {
+                    "profile": "energy"
+                }
+            }
+        ],
+        "plugin1": "",
+        "plugin2": "",
+        "plugin3": "",
+        "plugin4": "",
+        "plugin5": "",
+        "plugin6": "",
+        "plugin7": "",
+        "plugin8": "",
+        "pluginSetupComplete": true,
+        "outputs": 2,
+        "adaptiveLightingOptionsEnable": false,
+        "adaptiveLightingOptionsCustomTemperatureAdjustment": "",
+        "x": 480,
+        "y": 250,
+        "wires": [["e7e0100000000003"], ["e7e0100000000004"]]
+    },
+    {
+        "id": "e7e0100000000003",
+        "type": "debug",
+        "z": "e7e0100000000000",
+        "name": "Events",
+        "x": 760,
+        "y": 220,
+        "active": true,
+        "tosidebar": true,
+        "complete": "true",
+        "targetType": "full",
+        "wires": []
+    },
+    {
+        "id": "e7e0100000000004",
+        "type": "debug",
+        "z": "e7e0100000000000",
+        "name": "Eve History results",
+        "x": 760,
+        "y": 280,
+        "active": true,
+        "tosidebar": true,
+        "complete": "nrchkb.results",
+        "targetType": "msg",
+        "wires": []
+    },
+    {
+        "id": "e7e0100000000002",
+        "type": "homekit-bridge",
+        "separateProcess": false,
+        "bridgeName": "Eve Metered Outlet Bridge",
+        "hostType": 0,
+        "pinCode": "4738-1625",
+        "port": "",
+        "advertiser": "bonjour-hap",
+        "allowInsecureRequest": false,
+        "manufacturer": "NRCHKB",
+        "model": "Demo",
+        "serialNo": "Demo-0100000000002",
+        "firmwareRev": "1.0.0",
+        "hardwareRev": "1.0.0",
+        "softwareRev": "1.0.0",
+        "bind": "",
+        "bindType": "str",
+        "allowMessagePassthrough": true,
+        "logLevel": "inherit"
+    }
+]

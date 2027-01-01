@@ -7,6 +7,7 @@ type Command = {
     offset?: number
     data?: Config
 }
+type Result = { message: string; rows?: Record<string, string> }
 type Page = {
     items: unknown[]
     total: number
@@ -20,11 +21,35 @@ export function renderPluginActions(
     plugin: Plugin,
     actions: Actions
 ) {
-    const panel = $('<details/>').appendTo(body)
+    const panel = $('<details/>', { class: 'nrchkb-section' }).appendTo(body)
     $('<summary/>').text(actions.title).appendTo(panel)
-    const message = $('<p/>').appendTo(panel)
+    const content = $('<div/>', { class: 'nrchkb-section-body' }).appendTo(
+        panel
+    )
+    if (actions.description)
+        $('<div/>', { class: 'nrchkb-plugin-empty' })
+            .text(actions.description)
+            .appendTo(content)
+    const message = $('<div/>', {
+        class: 'nrchkb-plugin-result',
+        role: 'status',
+    }).appendTo(content)
+    const show = (result: Result) => {
+        message.empty()
+        if (!result.rows) {
+            $('<span/>').text(result.message).appendTo(message)
+            return
+        }
+        for (const [label, value] of Object.entries(result.rows)) {
+            $('<strong/>').text(label).appendTo(message)
+            $('<div/>').text(value).appendTo(message)
+        }
+    }
+    const toolbar = $('<div/>', { class: 'nrchkb-plugin-actions' }).appendTo(
+        content
+    )
     const key = actions.itemsKey || 'items'
-    const call = <T = { message: string }>(command: Command) =>
+    const call = <T = Result>(command: Command) =>
         request<T>({
             url:
                 'nrchkb/plugins/' +
@@ -60,56 +85,63 @@ export function renderPluginActions(
         setTimeout(() => URL.revokeObjectURL(link.href), 1000)
     }
     actions.buttons.forEach((button) => {
-        const file =
-            button.file === 'upload' &&
-            $<HTMLInputElement>('<input/>', {
+        const control = $('<button/>', {
+            type: 'button',
+            class: 'red-ui-button red-ui-button-small',
+        })
+            .text(button.label)
+            .appendTo(toolbar)
+        if (button.destructive) control.addClass('nrchkb-destructive')
+        const run = async (selected?: File) => {
+            toolbar.find('button').prop('disabled', true)
+            try {
+                if (button.confirm && !window.confirm(button.confirm)) return
+                const command = {
+                    action: button.action,
+                    confirm: Boolean(button.confirm),
+                }
+                if (button.file === 'download') return await download(command)
+                if (!selected) {
+                    show(await call(command))
+                    return
+                }
+                const data = JSON.parse(await selected.text())
+                const items = data[key]
+                if (!Array.isArray(items) || !items.length)
+                    throw Error('Invalid or empty file')
+                for (let i = 0; i < items.length; i += 500) {
+                    const result = await call({
+                        ...command,
+                        data: { ...data, [key]: items.slice(i, i + 500) },
+                    })
+                    show(result)
+                }
+            } catch (error) {
+                const failure = error as {
+                    responseJSON?: { error?: string }
+                    message?: string
+                } | null
+                show({
+                    message:
+                        failure?.responseJSON?.error ||
+                        failure?.message ||
+                        'Plugin request failed',
+                })
+            } finally {
+                toolbar.find('button').prop('disabled', false)
+            }
+        }
+        if (button.file === 'upload') {
+            const file = $<HTMLInputElement>('<input/>', {
                 type: 'file',
                 accept: '.json',
-            }).appendTo(panel)
-        $('<button/>', { type: 'button', class: 'red-ui-button' })
-            .text(button.label)
-            .appendTo(panel)
-            .on('click', async function () {
-                $(this).prop('disabled', true)
-                try {
-                    if (button.confirm && !window.confirm(button.confirm))
-                        return
-                    const command = {
-                        action: button.action,
-                        confirm: Boolean(button.confirm),
-                    }
-                    if (button.file === 'download')
-                        return await download(command)
-                    if (!file) {
-                        message.text((await call(command)).message)
-                        return
-                    }
-                    const selected = file[0].files?.[0]
-                    if (!selected) throw Error('Choose a JSON file first.')
-                    const data = JSON.parse(await selected.text())
-                    const items = data[key]
-                    if (!Array.isArray(items) || !items.length)
-                        throw Error('Invalid or empty file')
-                    for (let i = 0; i < items.length; i += 500) {
-                        const result = await call({
-                            ...command,
-                            data: { ...data, [key]: items.slice(i, i + 500) },
-                        })
-                        message.text(result.message)
-                    }
-                } catch (error) {
-                    const failure = error as {
-                        responseJSON?: { error?: string }
-                        message?: string
-                    } | null
-                    message.text(
-                        failure?.responseJSON?.error ||
-                            failure?.message ||
-                            'Plugin request failed'
-                    )
-                } finally {
-                    $(this).prop('disabled', false)
-                }
+                hidden: true,
+            }).on('change', function () {
+                const selected = this.files?.[0]
+                this.value = ''
+                if (selected) void run(selected)
             })
+            control.on('click', () => file[0].click())
+        } else control.on('click', () => void run())
     })
 }

@@ -326,7 +326,6 @@ class HostRuntime {
             'service',
             'service2',
             'plugin-instance',
-            'unifi-controller',
         ])
             require(`../../nodes/${name}`)(this.RED)
         await this.loadPluginModules(options.pluginModules)

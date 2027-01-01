@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
 
 const supportedLocales = ['en-US', 'de', 'fr', 'es']
@@ -11,7 +12,6 @@ const catalogNames = [
     'service2',
     'standalone',
     'status',
-    'unifi-controller',
 ]
 const nodesRoot = join(process.cwd(), 'build', 'nodes')
 const localeRoot = join(nodesRoot, 'locales')
@@ -82,6 +82,42 @@ const getEnglishNrchkbKeys = (): string[] =>
     flattenKeys(readCatalog('en-US', 'nrchkb'))
 
 describe('node editor locales', () => {
+    it.each(supportedLocales)(
+        'resolves Service 2 picker labels after a namespace miss in %s',
+        (locale) => {
+            const html = readFileSync(join(nodesRoot, 'nrchkb.html'), 'utf8')
+            const helper = html.slice(
+                html.indexOf('const nrchkbText ='),
+                html.indexOf('const registerNRCHKBConfigNode')
+            )
+            const { service2 } = readCatalog(locale, 'service2') as {
+                service2: { plugins: Record<string, string> }
+            }
+            const translate = runInNewContext(helper + '\nnrchkbText', {
+                RED: {
+                    _: (key: string) => {
+                        const prefix =
+                            'node-red-contrib-homekit-bridged/service2:service2.plugins.'
+                        return key.startsWith(prefix)
+                            ? service2.plugins[key.slice(prefix.length)]
+                            : key.split(':').pop()
+                    },
+                },
+            })
+            for (const key of [
+                'recommended',
+                'findPalette',
+                'searchPalette',
+                'paletteUnavailable',
+            ]) {
+                expect(translate('plugins.' + key, 'fallback')).toBe(
+                    service2.plugins[key]
+                )
+            }
+            expect(translate('plugins.missing', 'fallback')).toBe('fallback')
+        }
+    )
+
     it('ships the supported Node-RED locale directories', () => {
         expect(readdirSync(localeRoot).sort()).toEqual(supportedLocales.sort())
     })

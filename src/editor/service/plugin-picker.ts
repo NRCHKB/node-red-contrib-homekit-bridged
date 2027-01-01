@@ -1,10 +1,12 @@
+import catalog from '../../../registered-plugins.json'
 import { getPluginDefaultConfig } from './plugin-config'
 import type { Entry, Plugin } from './types'
 export function pluginPicker(
     availablePlugins: Plugin[],
     selectServiceName: JQuery,
     readPluginsFromList: () => Entry[],
-    addPluginEntry: (entry: Entry) => void
+    addPluginEntry: (entry: Entry) => void,
+    refresh: (open: () => void) => void
 ) {
     const getPluginMetadata = function (id: string) {
         return availablePlugins.find(function (entry) {
@@ -148,7 +150,7 @@ export function pluginPicker(
         )
     }
 
-    const openAddPluginDialog = function () {
+    const showDialog = function () {
         const dialog = $('<div/>', { class: 'nrchkb-plugin-picker' })
 
         $('<div/>', { class: 'nrchkb-plugin-picker-warning' })
@@ -167,18 +169,22 @@ export function pluginPicker(
                 plugin,
                 plugin.id
             )
-            const disabled = !compatible || !duplicateAllowed
-            const reason = !compatible
-                ? nrchkbText(
-                      'plugins.notCompatibleWith',
-                      'Not compatible with'
-                  ) +
-                  ' ' +
-                  (selectServiceName.val() ||
-                      nrchkbText('plugins.thisService', 'this service'))
-                : !duplicateAllowed
-                  ? nrchkbText('plugins.alreadyAdded', 'Already added')
-                  : renderCompatibilityText(plugin)
+            const unsupported =
+                plugin.apiVersion !== undefined && plugin.apiVersion !== 1
+            const disabled = unsupported || !compatible || !duplicateAllowed
+            const reason = unsupported
+                ? 'API ' + plugin.apiVersion + ' (requires API 1)'
+                : !compatible
+                  ? nrchkbText(
+                        'plugins.notCompatibleWith',
+                        'Not compatible with'
+                    ) +
+                    ' ' +
+                    (selectServiceName.val() ||
+                        nrchkbText('plugins.thisService', 'this service'))
+                  : !duplicateAllowed
+                    ? nrchkbText('plugins.alreadyAdded', 'Already added')
+                    : renderCompatibilityText(plugin)
             const item = $('<button/>', {
                 class: 'nrchkb-plugin-picker-item',
                 'aria-label': getPluginDisplayLabel(plugin) + '. ' + reason,
@@ -225,6 +231,79 @@ export function pluginPicker(
                 .appendTo(dialog)
         }
 
+        const palette = (filter: string) => {
+            if (
+                !RED.user.hasPermission('settings.write') ||
+                !RED.actions
+                    .list()
+                    .some((action) => action.id === 'core:manage-palette')
+            ) {
+                RED.notify(
+                    nrchkbText(
+                        'plugins.paletteUnavailable',
+                        'Palette Manager is unavailable.'
+                    ),
+                    'warning'
+                )
+                return
+            }
+            dialog.dialog('close')
+            // Opening Settings from a node tray is asynchronous. Creating the
+            // palette pane resets the active tab and filter before editor:change.
+            const applyFilter = () => {
+                RED.events.off('editor:change', applyFilter)
+                RED.actions.invoke('core:manage-palette', {
+                    view: 'install',
+                    filter,
+                })
+            }
+            RED.events.on('editor:change', applyFilter)
+            RED.userSettings.show('palette')
+        }
+        const recommended = catalog.plugins.filter(
+            (entry) =>
+                entry.recommended &&
+                !entry.embedded &&
+                !availablePlugins.some(
+                    (plugin) => plugin.packageName === entry.package
+                ) &&
+                (!entry.prerequisites?.serviceNames.length ||
+                    entry.prerequisites.serviceNames.includes(
+                        String(selectServiceName.val())
+                    ))
+        )
+        if (recommended.length)
+            $('<strong/>')
+                .text(nrchkbText('plugins.recommended', 'Recommended'))
+                .appendTo(dialog)
+        for (const entry of recommended) {
+            $('<button/>', {
+                type: 'button',
+                class: 'nrchkb-plugin-picker-item',
+                title: entry.package,
+            })
+                .text(
+                    entry.displayName +
+                        ' · ' +
+                        nrchkbText('plugins.findPalette', 'Find in Palette') +
+                        ' ↗'
+                )
+                .on('click', () => palette(entry.package))
+                .appendTo(dialog)
+        }
+        $('<button/>', {
+            type: 'button',
+            class: 'red-ui-button red-ui-button-small',
+        })
+            .text(
+                nrchkbText(
+                    'plugins.searchPalette',
+                    'Search more plugins in Palette Manager'
+                ) + ' ↗'
+            )
+            .on('click', () => palette('nrchkb-plugin'))
+            .appendTo(dialog)
+
         dialog.dialog({
             modal: true,
             resizable: false,
@@ -248,6 +327,6 @@ export function pluginPicker(
         isPluginCompatibleWithSelectedService,
         allowsAnotherPluginInstance,
         renderPluginDetails,
-        openAddPluginDialog,
+        openAddPluginDialog: () => refresh(showDialog),
     }
 }

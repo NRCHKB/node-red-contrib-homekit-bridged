@@ -323,6 +323,7 @@ resources/sidebar.js
 resources/service-editor.js
 
 *.d.ts
+!plugin-api.d.ts
 !src/editor/characteristics/globals.d.ts
 !src/editor/node-red.d.ts
 
