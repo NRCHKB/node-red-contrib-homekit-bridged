@@ -9,7 +9,10 @@ const root = path.resolve(__dirname, '..')
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'nrchkb-package-'))
 const npm = process.env.npm_execpath
 assert.ok(npm, 'Run with npm run test:package')
-/** @param {string[]} args @param {string} cwd */
+/**
+ * @param {string[]} args
+ * @param {string} cwd
+ */
 const runNpm = (args, cwd) =>
     execFileSync(process.execPath, [npm, ...args], {
         cwd,
@@ -31,6 +34,18 @@ try {
             root
         )
     )
+    const [fixture] = JSON.parse(
+        runNpm(
+            [
+                'pack',
+                '--ignore-scripts',
+                '--json',
+                '--pack-destination',
+                directory,
+            ],
+            path.join(root, 'test/fixtures/nrchkb-plugin-fixture')
+        )
+    )
     const manifest = require('../package.json')
     const packageRoot = path.join(directory, 'node_modules', manifest.name)
     fs.writeFileSync(
@@ -47,6 +62,7 @@ try {
                 '--fetch-retries=0',
                 '--fetch-timeout=30000',
                 path.join(directory, packed.filename),
+                path.join(directory, fixture.filename),
                 `node-red@${manifest.devDependencies['node-red']}`,
                 `node-red-node-test-helper@${manifest.devDependencies['node-red-node-test-helper']}`,
             ],
@@ -72,6 +88,25 @@ try {
         assert.ok(
             fs.existsSync(path.join(packageRoot, entry)),
             `Missing plugin: ${entry}`
+        )
+    }
+    for (const asset of [
+        'registered-plugins.json',
+        'plugin-api.d.ts',
+        'src/shared/PluginMetadata.ts',
+        'src/plugins/registry/types.ts',
+        'resources/characteristics.js',
+        'resources/config-editor.js',
+        'resources/sidebar.js',
+        'resources/editor.css',
+        'resources/sidebar.css',
+        'resources/service-editor.js',
+        'docs/characteristic-state.md',
+        'examples/switch/02 - Characteristic Startup.json',
+    ]) {
+        assert.ok(
+            fs.existsSync(path.join(packageRoot, asset)),
+            'Missing ' + asset
         )
     }
     // Only the flow configuration comes from the repository. All runtime code,

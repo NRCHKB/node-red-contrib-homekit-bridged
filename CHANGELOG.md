@@ -13,6 +13,42 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.0] - Unreleased
+
+### ⚠️ Breaking change for Experimental UniFi Protect Plugin introduced in 2.0.0
+
+The built-in plugin and controller have been removed. **Back up your flows and credentials before upgrading.** Existing camera configurations won’t migrate automatically.
+
+1. Install `@nrchkb/nrchkb-plugin-unifi-protect` through Palette Manager (Protect 7+).
+2. Recreate each controller with its credentials and deploy.
+3. In Service 2, replace each old plugin instance, reselect its camera and remove obsolete config nodes.
+
+### Added
+
+- **[Characteristic startup](docs/characteristic-state.md)** — In Service and Service 2, keep the default behavior, set an initial value, restore the last saved value or wait for fresh input. [Try the example](examples/switch/02%20-%20Characteristic%20Startup.json) ([#53](https://github.com/NRCHKB/node-red-contrib-homekit-bridged/issues/53)).
+- **Characteristic Properties** — Choose a checklist, advanced settings or manual JSON with validation.
+- **[Eve History](src/plugins/embedded/eve-history/README.md) (experimental)** — Record measurements and events locally for the Eve app. **Imports and resets take effect immediately, even if you cancel the edit.** Thanks @bkorda for [#168](https://github.com/NRCHKB/node-red-contrib-homekit-bridged/issues/168).
+- **[Service 2 plugin commands](docs/plugins.md#flow-commands)** — Send commands in `msg.nrchkb.plugins` and receive results on the new **Plugin results** output.
+- **[External plugins](docs/plugins.md#external-packages)** — Service 2 can run installed plugins in separate processes. The typed API checks version compatibility.
+- **[Usage reporting](README.md#optional-usage-reporting)** is **off by default**. In the NRCHKB sidebar, choose and preview what to share with PostHog EU.
+
+### Changed
+
+- **Add Plugin** suggests compatible packages and opens Palette Manager for search and installation.
+- All [15 examples](examples) use Service 2’s **Events** output. Both [Eve History examples](examples/eve-history) also use **Plugin results**. Replace sample PINs before deploying.
+- Updated [Homebridge Camera FFmpeg to 4.5.0](https://github.com/homebridge-plugins/homebridge-camera-ffmpeg/releases/tag/v4.5.0) to handle empty video filters.
+
+### Fixed
+
+- Opening or importing flows no longer marks nodes as modified by inserting help text. This prevents unnecessary bridge restarts on **Modified Nodes** deploys. Thanks @S474N for reporting [#591](https://github.com/NRCHKB/node-red-contrib-homekit-bridged/issues/591).
+- Opening Service 2 leaves live plugin settings intact. Saving without edits preserves omitted fields.
+- Importing or editing bridges and standalone accessories preserves valid legacy PINs.
+- The pairing QR card stays visible when a bridge changes publication state.
+
+### Testing
+
+- Expanded regression coverage for all 32 example services, startup recovery, editor changes, plugins, separate processes, usage reporting and package installation.
+
 ## [2.1.0] - 2026-12-28
 
 ### Added

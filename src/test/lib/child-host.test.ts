@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { request } from 'node:http'
 import path from 'node:path'
 import { Characteristic } from '@homebridge/hap-nodejs'
@@ -16,9 +16,11 @@ import {
     switchService2BridgeFlow,
     switchServiceBridgeFlow,
 } from '../test-utils/data'
+import { pluginScenarios } from '../test-utils/plugin-scenarios'
 import {
     configureNodeRedTestSettings,
     helper,
+    waitForInput,
     withTestStorage,
 } from '../test-utils/vitest-helper'
 
@@ -28,7 +30,6 @@ const standalone = require('../../../build/nodes/standalone')
 const service = require('../../../build/nodes/service')
 const service2 = require('../../../build/nodes/service2')
 const pluginInstance = require('../../../build/nodes/plugin-instance')
-const unifiController = require('../../../build/nodes/unifi-controller')
 
 const http = (port: number, method: string, route: string, body?: object) =>
     new Promise<any>((resolve, reject) => {
@@ -124,7 +125,6 @@ describe('isolated host processes with real HAP sockets', () => {
                 service,
                 service2,
                 pluginInstance,
-                unifiController,
                 ...(extra?.modules ?? []),
             ],
             flow.flow,
@@ -172,6 +172,130 @@ describe('isolated host processes with real HAP sockets', () => {
         return { host, node, id: `${hapAccessory.aid}.${on.iid}`, flow }
     }
 
+    it('counts only remote requests after a running worker receives rate consent', async () => {
+        const { host, node, id } = await load('service2')
+        const worker = host.childProcess
+        const read = () => http(worker.port, 'GET', '/characteristics?id=' + id)
+        const userDir = await mkdtemp(
+            path.join(require('node:os').tmpdir(), 'nrchkb-rate-')
+        )
+        directories.push(userDir)
+        const {
+            initTelemetryService,
+            stopTelemetryService,
+        } = require('../../../build/lib/Telemetry')
+        const telemetry = initTelemetryService({
+            RED: {},
+            userDir,
+            nrchkbVersion: 'test',
+            sendEvent: vi.fn(),
+        })
+        try {
+            await read()
+            telemetry.updateConsent({ daily_message_rate: true })
+            await worker.rpc('status', { id: node.id })
+            node.receive({ payload: { On: true } })
+            expect((await read()).code).toBe(200)
+            await helper.unload()
+            expect(telemetry.getCounters()).toMatchObject({
+                hapEvents: 1,
+                flowMessages: 1,
+            })
+        } finally {
+            stopTelemetryService()
+        }
+    })
+
+    for (const scenario of pluginScenarios)
+        it.each(['service2', 'standalone', 'service2-legacy'] as const)(
+            scenario.plugin.id + ' in isolated %s',
+            async (mode) => {
+                const { host, node, flow } = await load(mode, false, (flow) => {
+                    flow[0].plugins = [scenario.plugin]
+                    const index = mode === 'service2-legacy' ? 2 : 1
+                    flow[0].outputs = index + 1
+                    flow[0].wires[index] = ['results']
+                    flow.push({ id: 'results', type: 'helper' })
+                })
+                const command = (command: unknown) =>
+                    host.childProcess.rpc('plugin-command', {
+                        pluginId: scenario.plugin.id,
+                        id: node.id,
+                        command,
+                    })
+                await command(scenario.clear)
+                const error = vi.fn()
+                node.error = error
+                node.receive({
+                    topic: 'invalid target',
+                    payload: scenario.payload,
+                    nrchkb: {
+                        plugins: { 'missing:plugin': { command: true } },
+                    },
+                })
+                await vi.waitFor(() => {
+                    expect(error).toHaveBeenCalledWith(
+                        expect.stringContaining('missing:plugin'),
+                        expect.objectContaining({
+                            topic: 'invalid target',
+                            nrchkb: {},
+                        })
+                    )
+                })
+                expect(await command(scenario.read)).toMatchObject({
+                    items: [],
+                })
+                const output = waitForInput<Record<string, any>>(
+                    helper.getNode('results')
+                )
+                node.receive({
+                    payload: scenario.payload,
+                    nrchkb: {
+                        plugins: {
+                            [scenario.plugin.id]: {
+                                command: scenario.readInput,
+                            },
+                        },
+                    },
+                })
+                const reply = await output
+                expect(reply.payload).toEqual(scenario.payload)
+                expect(reply.nrchkb.plugins).toBeUndefined()
+                expect(reply.nrchkb.results[scenario.plugin.id]).toMatchObject({
+                    success: true,
+                    data: scenario.expected,
+                })
+                await vi.waitFor(async () => {
+                    expect(await command(scenario.read)).toMatchObject(
+                        scenario.expectedAdmin
+                    )
+                })
+                const result = await http(
+                    host.childProcess.port,
+                    'GET',
+                    '/accessories'
+                )
+                expect(JSON.stringify(result.body)).toContain(scenario.service)
+                const pid = host.childProcess.pid
+                flow.flow[0].topic = 'plugin-redeploy'
+                await helper.setFlows(flow.flow, 'nodes')
+                await vi.waitFor(
+                    async () => {
+                        expect(
+                            (helper.getNode(flow.serviceId) as any).configured
+                        ).toBe(true)
+                        expect(await command(scenario.read)).toMatchObject(
+                            scenario.expectedAdmin
+                        )
+                    },
+                    { timeout: 5000 }
+                )
+                expect(host.childProcess.pid).toBe(pid)
+                await command(scenario.clear)
+            },
+            15000
+        )
+
     it.each(['legacy', 'service2', 'service2-legacy', 'standalone'] as const)(
         'runs %s handlers in a child and round-trips real HomeKit writes and flow input',
         async (mode) => {
@@ -207,6 +331,40 @@ describe('isolated host processes with real HAP sockets', () => {
         }
     )
 
+    it.each(['restore', 'default', 'wait'])(
+        'honors %s when recovering a child with stale serialized values',
+        async (startup) => {
+            const f = await load('service2', false, (flow) => {
+                flow[0].characteristicProperties = JSON.stringify({
+                    On: { _nrchkb: { startup, defaultValue: false } },
+                })
+            })
+            const read = async () =>
+                (
+                    await http(
+                        f.host.childProcess.port,
+                        'GET',
+                        '/characteristics?id=' + f.id
+                    )
+                ).body.characteristics[0]
+            if (startup === 'wait') expect((await read()).status).toBe(-70402)
+            f.node.receive({ payload: { On: true } })
+            await vi.waitFor(async () => expect((await read()).value).toBe(1))
+            const pid = f.host.childProcess.pid
+            process.kill(pid, 'SIGKILL')
+            await vi.waitFor(
+                () => {
+                    expect(f.host.childProcess.pid).not.toBe(pid)
+                    expect(f.host.childProcess.port).toBeGreaterThan(0)
+                    expect(f.node.configured).toBe(true)
+                },
+                { timeout: 10000 }
+            )
+            if (startup === 'wait') expect((await read()).status).toBe(-70402)
+            else
+                expect((await read()).value).toBe(startup === 'restore' ? 1 : 0)
+        }
+    )
     it('keeps Service2 GET callback IDs and messages intact across IPC', async () => {
         const f = await load('service2', true)
         const response = await http(
@@ -424,52 +582,20 @@ describe('isolated host processes with real HAP sockets', () => {
             directories.push(directory)
             const packageName = path.basename(directory)
             const pluginId = `${packageName}:fixture`
-            const metadata = {
-                id: pluginId,
-                packageName,
-                pluginName: 'fixture',
-                displayName: 'Fixture',
-                author: 'Test',
-                version: '1.0.0',
-                description: 'Worker isolation test',
-                capabilities: {},
-                attachment: 'config-node',
-            }
+            const fixture = path.resolve('test/fixtures/nrchkb-plugin-fixture')
+            await cp(fixture, directory, { recursive: true })
             await writeFile(
                 path.join(directory, 'package.json'),
                 JSON.stringify({
+                    ...require(path.join(fixture, 'package.json')),
                     name: packageName,
-                    version: '1.0.0',
-                    'node-red': { plugins: { fixture: 'plugin.cjs' } },
                 })
             )
-            await writeFile(
-                path.join(directory, 'plugin.cjs'),
-                `
-            const { Service, Characteristic } = require('@homebridge/hap-nodejs');
-            let registrations = 0;
-            module.exports = RED => {
-                if (++registrations > 1) throw new Error('Plugin registered twice');
-                RED.plugins.registerPlugin(${JSON.stringify(packageName)}, {
-                type: 'nrchkb-homekit-plugin', metadata: ${JSON.stringify(metadata)},
-                factory: { attach(context) {
-                    const controller = context.RED.nodes.getNode(context.config.controller);
-                    if (controller.credentials.username !== 'fixture-user' || controller.credentials.password !== 'fixture-password') throw new Error('Fixture credentials missing');
-                    const name = 'Fixture for ' + context.serviceInformation.name;
-                    const subtype = context.serviceInformation.UUID + ':fixture';
-                    const service = context.accessory.getServiceById(Service.Switch, subtype)
-                        ?? context.accessory.addService(Service.Switch, name, subtype);
-                    service.setCharacteristic(Characteristic.Name, name);
-                    service.getCharacteristic(Characteristic.On).value = process.pid !== context.config.parentPid;
-                    return service;
-                } }
-            }); };
-        `
-            )
-            const registration = require(path.join(directory, 'plugin.cjs'))
+            const registration = require(path.join(directory, 'plugin.js'))
             // The Node-RED helper deliberately no-ops plugin registration. Supply
             // its missing registry surface; the child still loads the real module.
             const registry = (RED: any) => {
+                require(path.join(directory, 'server.js'))(RED)
                 const definitions: any[] = []
                 registration({
                     ...RED,
@@ -496,14 +622,14 @@ describe('isolated host processes with real HAP sockets', () => {
                         id: 'fixture-plugin',
                         type: 'homekit-plugin-instance',
                         pluginId,
-                        controller: 'fixture-controller',
+                        'ref_fixture-server_controller': 'fixture-controller',
                         pluginConfig: JSON.stringify({
                             parentPid: process.pid,
                         }),
                     })
                     flow.push({
                         id: 'fixture-controller',
-                        type: 'homekit-unifi-controller',
+                        type: 'fixture-server',
                         address: '127.0.0.1',
                     })
                 },

@@ -3,6 +3,7 @@ import { logger } from '@nrchkb/logger'
 import type { Node, NodeAPI, NodeConstructor, NodeDef } from 'node-red'
 import type { NRCHKBLogLevel } from '../lib/utils/LogUtils'
 import { scopedLogger } from '../lib/utils/LogUtils'
+import { instanceConfig } from '../plugins/references'
 import type { NRCHKBPluginAttachContext } from '../plugins/registry'
 import { getPlugin } from '../plugins/registry'
 
@@ -11,7 +12,6 @@ const log = logger('NRCHKB', 'PluginInstance')
 type PluginInstanceConfig = NodeDef & {
     pluginId?: string
     pluginConfig?: string
-    controller?: string
     logLevel?: NRCHKBLogLevel
     attachNRCHKBPlugin: (
         context: NRCHKBPluginAttachContext
@@ -19,31 +19,6 @@ type PluginInstanceConfig = NodeDef & {
 }
 
 type PluginInstanceNode = Node & PluginInstanceConfig
-
-const parseConfig = (value: unknown): Record<string, unknown> => {
-    if (typeof value !== 'string' || value.trim() === '') {
-        return {}
-    }
-
-    try {
-        const parsed = JSON.parse(value) as unknown
-        return parsed && typeof parsed === 'object'
-            ? (parsed as Record<string, unknown>)
-            : {}
-    } catch (_) {
-        return {}
-    }
-}
-
-const getConfig = (node: PluginInstanceConfig): Record<string, unknown> => {
-    const config = parseConfig(node.pluginConfig)
-
-    if (node.controller && typeof config.controller !== 'string') {
-        config.controller = node.controller
-    }
-
-    return config
-}
 
 module.exports = (RED: NodeAPI) => {
     const init: NodeConstructor<
@@ -83,7 +58,7 @@ module.exports = (RED: NodeAPI) => {
 
             return plugin.factory.attach({
                 ...context,
-                config: getConfig(node),
+                config: instanceConfig(node, plugin.metadata),
             })
         }
     }

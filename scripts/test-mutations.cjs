@@ -19,16 +19,25 @@ const adaptiveLightingTests = [
 const lightbulbTests = ['src/test/nodes/lightbulb.test.ts']
 /** @type {Array<[string, string, string | RegExp, string, string[]]>} */
 const mutations = []
+mutations.push(
+    [
+        'lib/runtime/CharacteristicInput',
+        'removed characteristic updates',
+        /characteristic\.setValue\(normalizedValue(?:, context)?\)/g,
+        'void characteristic',
+        serviceTests,
+    ],
+    [
+        'lib/runtime/CharacteristicInput',
+        'bypassed topic filter',
+        'node.config.filter && msg.topic !== topic',
+        'false',
+        serviceTests,
+    ]
+)
 for (const name of ['ServiceUtils', 'ServiceUtils2']) {
     const file = `lib/utils/${name}`
     mutations.push(
-        [
-            file,
-            'removed characteristic updates',
-            /characteristic\.setValue\(normalizedValue(?:, context)?\)/g,
-            'void characteristic',
-            serviceTests,
-        ],
         [
             file,
             'removed sends',
@@ -38,28 +47,21 @@ for (const name of ['ServiceUtils', 'ServiceUtils2']) {
         ],
         [
             file,
-            'bypassed topic filter',
-            'node.config.filter && msg.topic !== topic',
-            'false',
-            serviceTests,
-        ],
-        [
-            file,
             'bypassed reachability check',
             /\(node.parentNode \?\? node\)\.reachable/g,
             'true',
-            serviceTests,
-        ],
-        [
-            file,
-            'skipped listener cleanup',
-            /characteristic\.removeListener\([^\n]+\)/g,
-            'void characteristic',
             serviceTests,
         ]
     )
 }
 mutations.push(
+    [
+        'lib/runtime/ServiceSubscriptions',
+        'skipped listener cleanup',
+        /characteristic\.removeListener\([^\n]+\)/g,
+        'void characteristic',
+        serviceTests,
+    ],
     [
         'lib/utils/CharacteristicUtilsBase',
         'skipped set subscription',
@@ -124,17 +126,10 @@ mutations.push(
         lightbulbTests,
     ],
     [
-        'lib/utils/ServiceUtils',
+        'lib/runtime/ServiceSubscriptions',
         'deleted node keeps its Adaptive Lighting controller',
         'removeAdaptiveLightingController()',
         'void node',
-        lightbulbTests,
-    ],
-    [
-        'lib/utils/ServiceUtils2',
-        'deleted node keeps its Adaptive Lighting controller',
-        'ServiceUtilsLegacy.removeAdaptiveLightingController()',
-        'void ServiceUtilsLegacy',
         lightbulbTests,
     ],
     [
@@ -145,16 +140,9 @@ mutations.push(
         lightbulbTests,
     ],
     [
-        'lib/utils/ServiceUtils',
+        'lib/runtime/ServiceLifecycle',
         'replaced service keeps its Adaptive Lighting controller',
         'removeAdaptiveLightingController()\n            accessory.removeService(service)',
-        'accessory.removeService(service)',
-        lightbulbTests,
-    ],
-    [
-        'lib/utils/ServiceUtils2',
-        'replaced service keeps its Adaptive Lighting controller',
-        'ServiceUtilsLegacy.removeAdaptiveLightingController()\n            accessory.removeService(service)',
         'accessory.removeService(service)',
         lightbulbTests,
     ],

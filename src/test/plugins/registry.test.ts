@@ -57,6 +57,26 @@ describe('plugin registry', () => {
         clearPluginsForTest()
     })
 
+    it('rejects incompatible APIs without preventing legacy plugins from loading', () => {
+        const log = createLog()
+        registerNodeRedPlugins({
+            log,
+            plugins: {
+                getByType: () =>
+                    [2, undefined].map((apiVersion) => ({
+                        type: NRCHKB_NODE_RED_PLUGIN_TYPE,
+                        metadata: { ...metadata, apiVersion },
+                        factory,
+                    })),
+            },
+        })
+        expect(log.warn).toHaveBeenCalledWith(
+            expect.stringContaining('Unsupported plugin API version 2')
+        )
+        expect(listPlugins()).toHaveLength(1)
+        expect(listPlugins()[0].metadata.apiVersion).toBeUndefined()
+    })
+
     it('normalizes plugin ids from package and plugin names', () => {
         expect(normalizePluginId('@awesome/some-plugin', 'camera')).toBe(
             '@awesome/some-plugin:camera'
@@ -275,14 +295,13 @@ describe('plugin registry', () => {
                                     path: 'controller',
                                     label: 'Controller',
                                     type: 'config-node',
-                                    configNodeType: 'homekit-unifi-controller',
+                                    configNodeType: 'fixture-controller',
                                 },
                                 {
                                     path: 'camera',
                                     label: 'Camera',
                                     type: 'dynamic-select',
-                                    optionsUrl:
-                                        'nrchkb/unifi/controllers/{controller}/protect/cameras',
+                                    optionsUrl: 'fixture/{controller}/cameras',
                                     optionsDependsOn: 'controller',
                                 },
                             ],

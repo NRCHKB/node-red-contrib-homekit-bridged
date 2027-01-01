@@ -1,4 +1,5 @@
 import { Accessory, uuid } from '@homebridge/hap-nodejs'
+import { resolution } from '@homebridge-plugins/homebridge-camera-ffmpeg/dist/ffmpeg/args.js'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
     HOMEBRIDGE_CAMERA_FFMPEG_PLUGIN_ID,
@@ -161,17 +162,14 @@ describe('Homebridge Camera FFmpeg embedded plugin', () => {
             legacy: {
                 delegate: {
                     videoProcessor: string
+                    videoConfig: Parameters<typeof resolution>[0]
                     ongoingSessions: Map<string, object>
-                    determineResolution: (
-                        request: { width: number; height: number },
-                        isSnapshot: boolean
-                    ) => { videoFilter: string }
                 }
             }
         }
         expect(delegate.videoProcessor).toBe(executable)
         expect(
-            delegate.determineResolution({ width: 640, height: 480 }, false)
+            resolution(delegate.videoConfig, { width: 640, height: 480 }, false)
                 .videoFilter
         ).toMatch(/^scale=/)
         delegate.ongoingSessions.set('test', {})

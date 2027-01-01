@@ -120,16 +120,13 @@ Generic NRCHKB plugin instance used by service nodes to track plugin dependencie
 
 <script type="text/javascript">
     RED.nodes.registerType('homekit-plugin-instance', {
+        info: function () {
+            return this.info ? '' : nrchkbDefaultNodeInfo['homekit-plugin-instance']
+        },
         category: 'config',
         defaults: {
             pluginId: {value: ''},
             pluginConfig: {value: '{}'},
-            controller: {
-                value: '',
-                type: 'homekit-unifi-controller',
-                required: false,
-                validate: function () { return true }
-            },
             logLevel: {
                 value: 'inherit',
                 required: false,
@@ -140,9 +137,6 @@ Generic NRCHKB plugin instance used by service nodes to track plugin dependencie
                 return entry.id === this.pluginId
             }, this)
             return plugin ? plugin.displayName : 'HomeKit Plugin Instance'
-        },
-        onadd: function () {
-            applyDefaultNodeDocumentation(this, 'homekit-plugin-instance')
         },
         oneditprepare: function () {
             const node = this
@@ -155,9 +149,7 @@ Generic NRCHKB plugin instance used by service nodes to track plugin dependencie
             const draft = window.NRCHKBPluginInstanceDraft || {}
             const pluginId = node.pluginId || draft.pluginId || ''
             const pluginConfig = $.extend(true, {}, draft.pluginConfig || {}, parsePluginConfig(node.pluginConfig))
-            if (node.controller && !pluginConfig.controller) {
-                pluginConfig.controller = node.controller
-            }
+
 
             $('#node-config-input-pluginId').val(pluginId)
             $('#node-config-input-pluginConfig').val(JSON.stringify(pluginConfig))
@@ -167,6 +159,14 @@ Generic NRCHKB plugin instance used by service nodes to track plugin dependencie
                 const plugin = (plugins || []).find(function (entry) {
                     return entry.id === pluginId
                 })
+
+                for (const section of plugin?.editor?.sections || []) {
+                    for (const field of section.fields) {
+                        if (field.type !== 'config-node') continue
+                        const key = referenceKey(field.configNodeType, field.path)
+                        if (Object.hasOwn(node, key)) pluginConfig[field.path] = node[key]
+                    }
+                }
                 renderPluginEditor(plugin, pluginConfig)
             }).fail(function () {
                 RED.notify(nrchkbText('plugins.metadataLoadFailed', 'Unable to load NRCHKB plugin metadata.'), 'warning')
@@ -174,9 +174,10 @@ Generic NRCHKB plugin instance used by service nodes to track plugin dependencie
             })
         },
         oneditsave: function () {
-            const config = {}
+            const instance = this
+            const config = parsePluginConfig($('#node-config-input-pluginConfig').val())
 
-            $('[data-plugin-config-path]').each(function () {
+            $('#node-config-input-plugin-instance-editor [data-plugin-config-path]').each(function () {
                 const input = $(this)
                 const field = input.data('pluginField') || {}
                 const path = input.attr('data-plugin-config-path')
@@ -185,6 +186,9 @@ Generic NRCHKB plugin instance used by service nodes to track plugin dependencie
                     return
                 }
 
+                if (field.type === 'config-node') {
+                    instance[referenceKey(field.configNodeType, path)] = input.val() || ''
+                }
                 if (field.type === 'checkbox') {
                     setConfigValue(config, path, input.is(':checked'))
                 } else if (field.type === 'number') {
@@ -198,25 +202,37 @@ Generic NRCHKB plugin instance used by service nodes to track plugin dependencie
             })
 
             const pluginId = $('#node-config-input-pluginId').val()
-            const controller = config.controller || $('#node-config-input-controller').val() || ''
-            if (controller) {
-                setConfigValue(config, 'controller', controller)
-            }
             const pluginConfig = JSON.stringify(config)
 
             $('#node-config-input-pluginId').val(pluginId)
             $('#node-config-input-pluginConfig').val(pluginConfig)
-            $('#node-config-input-controller').val(controller)
 
             this.pluginId = pluginId
             this.pluginConfig = pluginConfig
-            this.controller = controller
             delete window.NRCHKBPluginInstanceDraft
         },
         oneditcancel: function () {
             delete window.NRCHKBPluginInstanceDraft
         },
     })
+
+
+    function referenceKey(type, path) {
+        return 'ref_' + type + '_' + path
+    }
+
+    // Declare native references before flow import, including newly installed node types.
+    function registerPluginReferences(type) {
+        const definition = RED.nodes.getType(type)
+        if (definition?.category !== 'config' || !Array.isArray(definition.nrchkbConfigFields)) return
+        const defaults = RED.nodes.getType('homekit-plugin-instance').defaults
+        for (const path of definition.nrchkbConfigFields) {
+            // Node-RED 5 parses typed defaults only during registerType. Late additions need the same scalar descriptor.
+            defaults[referenceKey(type, path)] = { value: '', type, required: false, _type: { types: [type], array: false } }
+        }
+    }
+    RED.nodes.registry.getNodeTypes().forEach(registerPluginReferences)
+    RED.events.on('registry:node-type-added', registerPluginReferences)
 
     function parsePluginConfig(value) {
         if (!value) {
@@ -272,9 +288,7 @@ Generic NRCHKB plugin instance used by service nodes to track plugin dependencie
     }
 
     function createFieldId(field) {
-        if (field.type === 'config-node' && field.path === 'controller' && field.configNodeType === 'homekit-unifi-controller') {
-            return 'node-config-input-controller'
-        }
+        if (field.type === 'config-node') return 'node-config-input-' + referenceKey(field.configNodeType, field.path)
 
         return 'node-config-input-plugin-' + (field.path || 'field').replace(/[^a-zA-Z0-9_-]/g, '-')
     }
@@ -379,9 +393,6 @@ Generic NRCHKB plugin instance used by service nodes to track plugin dependencie
     function renderPluginField(container, field, config) {
         const fieldId = createFieldId(field)
         const value = getConfigValue(config, field.path, field.default)
-        if (fieldId === 'node-config-input-controller') {
-            $('#' + fieldId).remove()
-        }
         const row = $('<div/>', {
             class: 'form-row' + (field.type === 'checkbox'
                 ? ' nrchkb-checkbox-row nrchkb-plugin-instance-check-row'

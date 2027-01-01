@@ -169,11 +169,6 @@ const getCameraConfig = (
     motionDoorbell: context.config.camera?.motionDoorbell,
     videoConfig: {
         ...context.config.camera?.videoConfig,
-        // The upstream delegate treats an empty string as a filter before
-        // appending its resize filters.
-        videoFilter:
-            context.config.camera?.videoConfig?.videoFilter?.trim() ||
-            undefined,
     },
 })
 

@@ -1,8 +1,10 @@
 import { uuid } from '@homebridge/hap-nodejs'
 import type { NodeAPI } from 'node-red'
 
+import { detachPlugins, notifyPlugins } from '../plugins/runtime'
 import NRCHKBError from './NRCHKBError'
 import { attachChildService } from './runtime/ChildHost'
+import { recordFlowInput } from './telemetry/MessageCounters'
 import type HAPHostNodeType from './types/HAPHostNodeType'
 import type HAPService2ConfigType from './types/HAPService2ConfigType'
 import type HAPService2NodeType from './types/HAPService2NodeType'
@@ -122,7 +124,8 @@ module.exports = (RED: NodeAPI) => {
                     this.configured = true
                     this.reachable = true
                 })
-                .catch((error: any) => {
+                .catch(async (error: any) => {
+                    await detachPlugins(this, false)
                     log.error(
                         `Error while starting Parent Service due to ${error}`
                     )
@@ -137,7 +140,8 @@ module.exports = (RED: NodeAPI) => {
                     await configure.call(this)
                     this.configured = true
                 })
-                .catch((error: any) => {
+                .catch(async (error: any) => {
+                    await detachPlugins(this, false)
                     log.error(
                         `Error while starting ${serviceType} Service due to ${error}`
                     )
@@ -313,7 +317,11 @@ module.exports = (RED: NodeAPI) => {
         )
 
         // Respond to inputs
-        this.on('input', ServiceUtils.onInput)
+        notifyPlugins(this.accessory)
+        this.on('input', (...args: Parameters<typeof ServiceUtils.onInput>) => {
+            recordFlowInput?.()
+            ServiceUtils.onInput(...args)
+        })
     }
 
     return {

@@ -101,6 +101,10 @@
             "versionLoadFailed": "Impossible de charger les informations de version NRCHKB."
         },
         "plugins": {
+            "recommended": "Recommandés",
+            "findPalette": "Rechercher dans la palette",
+            "searchPalette": "Rechercher des extensions dans le gestionnaire de palette",
+            "paletteUnavailable": "Gestionnaire de palette indisponible.",
             "addPlugin": "Ajouter un plugin",
             "alreadyAdded": "Deja ajoute",
             "by": "par",
@@ -192,6 +196,7 @@
             "migrationPreparedNotify": "Migration preparee. Cliquez sur Done, puis Deploy.",
             "outputCameraSnapshot": "snapshot camera",
             "outputEvents": "evenements",
+            "outputPluginResults": "Résultats des plugins",
             "outputMode": "Mode de sortie",
             "outputOnChange": "onChange",
             "outputOnSet": "onSet",
@@ -218,17 +223,6 @@
             "serializedService": "service serialise",
             "serviceNode": "Node service",
             "targetService": "Service cible"
-        },
-        "unifi": {
-            "address": "Adresse",
-            "allowSelfSigned": "Autoriser les certificats auto-signes",
-            "application": "Application",
-            "namePlaceholder": "UniFi Protect",
-            "overrideAddress": "Adresse de remplacement",
-            "overrideAddressPlaceholder": "Adresse de livestream optionnelle",
-            "password": "Mot de passe",
-            "title": "Controleur UniFi",
-            "username": "Nom d\u0027utilisateur"
         }
     }
 }

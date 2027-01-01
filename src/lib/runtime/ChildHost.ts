@@ -5,6 +5,16 @@ import path from 'node:path'
 import { serialize } from 'node:v8'
 import { Accessory, Service } from '@homebridge/hap-nodejs'
 import type { NodeAPI } from 'node-red'
+import { embeddedPlugins } from '../../plugins/embedded'
+import { configFields, instanceConfig } from '../../plugins/references'
+import { getPlugin, registerNodeRedPlugins } from '../../plugins/registry'
+import { normalizePlugins } from '../../shared/PluginEntries'
+import { getTelemetryService } from '../Telemetry'
+import {
+    activeEpoch,
+    followRateConsent,
+    recordFlowInput,
+} from '../telemetry/MessageCounters'
 import type HAPHostNodeType from '../types/HAPHostNodeType'
 import type HAPServiceNodeType from '../types/HAPServiceNodeType'
 import { resolveLogLevel } from '../utils/LogUtils'
@@ -16,15 +26,11 @@ import {
     type Envelope,
     type ServiceState,
 } from './protocol'
+import { valueStore } from './ValueStore'
 
 const MAX_BYTES = 1024 * 1024
 const MAX_MESSAGES = 1000
 const serviceTypes = new Set(['homekit-service', 'homekit-service2'])
-const dependencyTypes = new Set([
-    'homekit-plugin-instance',
-    'homekit-unifi-controller',
-])
-
 export class ChildHost {
     private child?: ChildProcess
     private readonly exitedChildren = new WeakSet<ChildProcess>()
@@ -44,8 +50,10 @@ export class ChildHost {
     private queue: Envelope[] = []
     private queueBytes = 0
     private sendingBytes = 0
+    private generation = 0
     private sequence = 0
     private stopped = false
+    private unsubscribeRate?: () => void
     private booted = false
     private bootServices = new Set<string>()
     private readonly bootNodes = new Map<string, HAPServiceNodeType>()
@@ -68,6 +76,11 @@ export class ChildHost {
 
     registerService(node: HAPServiceNodeType, config: Definition['config']) {
         const definition = this.definition(config, node)
+        definition.generation = ++this.generation
+        definition.saved = valueStore(
+            this.RED,
+            definition.config.characteristicProperties?.includes('restore')
+        )?.get(node.id)
         this.services.set(node.id, { node, definition })
         node.hostNode = this.hostNode
         node.configured = false
@@ -75,6 +88,7 @@ export class ChildHost {
             'input',
             (message: any, _send?: unknown, done?: (error?: Error) => void) => {
                 try {
+                    recordFlowInput?.()
                     this.input(node.id, message)
                     done?.()
                 } catch (error) {
@@ -84,20 +98,24 @@ export class ChildHost {
             }
         )
         node.on('close', (removed: boolean, done: () => void) => {
+            const store = valueStore(this.RED)
+            if (removed) store?.remove(node.id)
+            const complete = () =>
+                store ? void store.flush().then(done) : done()
             this.services.delete(node.id)
             this.states.delete(node.id)
             node.nodeStatusUtils.cleanup()
             if (!this.stopped && this.booted) {
                 this.rpc('remove', { id: node.id, removed }).then(
-                    () => done(),
+                    () => complete(),
                     (error) => {
                         node.warn(error.message)
-                        done()
+                        complete()
                     }
                 )
             } else {
                 if (!this.stopped) this.removedDuringBoot.set(node.id, removed)
-                done()
+                complete()
             }
         })
         node.status({
@@ -148,64 +166,61 @@ export class ChildHost {
     }
 
     private dependencies(): Definition[] {
-        const definitions = new Map<string, Definition>()
-        this.RED.nodes.eachNode((config: any) => {
-            if (dependencyTypes.has(config.type)) {
-                const runtime: any = this.RED.nodes.getNode(config.id)
-                const copy = { ...config }
-                for (const key of Object.keys(copy)) {
-                    if (
-                        runtime &&
-                        Object.hasOwn(runtime, key) &&
-                        typeof runtime[key] !== 'function'
-                    )
-                        copy[key] = runtime[key]
-                }
-                definitions.set(config.id, this.definition(copy, runtime))
-            }
-        })
-        const needed = new Set<string>()
-        const visitConfig = (config: Record<string, any>) => {
-            for (const [key, value] of Object.entries(config)) {
-                if (
-                    (/^plugin[1-8]$/.test(key) || key === 'controller') &&
-                    typeof value === 'string' &&
-                    value
+        registerNodeRedPlugins(this.RED)
+        const configs = new Map<string, any>()
+        this.RED.nodes.eachNode((config: any) => configs.set(config.id, config))
+        const resolved = new Map<string, Definition>()
+        const resolve = (id: string, type: string) => {
+            const config = configs.get(id)
+            if (!config || config.type !== type)
+                throw new Error(
+                    'Child host cannot resolve config node ' +
+                        id +
+                        ' as ' +
+                        type
                 )
-                    needed.add(value)
+            if (resolved.has(id)) return
+            const runtime: any = this.RED.nodes.getNode(id)
+            const copy = { ...config }
+            for (const key of Object.keys(copy)) {
+                if (
+                    runtime &&
+                    Object.hasOwn(runtime, key) &&
+                    typeof runtime[key] !== 'function'
+                )
+                    copy[key] = runtime[key]
             }
-            for (const key of ['plugins', 'pluginConfig']) {
-                let value = config[key]
-                if (typeof value === 'string') {
-                    try {
-                        value = JSON.parse(value)
-                    } catch {
-                        continue
-                    }
-                }
-                if (Array.isArray(value)) {
-                    for (const entry of value)
-                        if (entry?.config) visitConfig(entry.config)
-                } else if (value && typeof value === 'object')
-                    visitConfig(value)
+            resolved.set(id, this.definition(copy, runtime))
+        }
+        const references = (pluginId: string, config: unknown) => {
+            if (!config || typeof config !== 'object') return
+            for (const field of configFields(getPlugin(pluginId)?.metadata)) {
+                const value = Reflect.get(config, field.path)
+                if (typeof value === 'string' && value && field.configNodeType)
+                    resolve(value, field.configNodeType)
             }
         }
-        for (const { definition } of this.services.values())
-            visitConfig(definition.config)
-        const result: Definition[] = []
-        const seen = new Set<string>()
-        while (needed.size) {
-            const id = needed.values().next().value as string
-            needed.delete(id)
-            if (seen.has(id)) continue
-            seen.add(id)
-            const definition = definitions.get(id)
-            if (!definition)
-                throw new Error(`Child host cannot resolve config node ${id}`)
-            result.push(definition)
-            visitConfig(definition.config)
+        for (const {
+            definition: { config },
+        } of this.services.values()) {
+            for (const [key, id] of Object.entries(config)) {
+                if (!/^plugin[1-8]$/.test(key) || !id || typeof id !== 'string')
+                    continue
+                resolve(id, 'homekit-plugin-instance')
+                const instance = resolved.get(id)?.config
+                if (instance?.pluginId)
+                    references(
+                        instance.pluginId,
+                        instanceConfig(
+                            instance,
+                            getPlugin(instance.pluginId)?.metadata
+                        )
+                    )
+            }
+            for (const entry of normalizePlugins(config.plugins))
+                references(entry.id, entry.config)
         }
-        return result
+        return [...resolved.values()]
     }
 
     private pluginModules(dependencies: Definition[]): string[] {
@@ -221,27 +236,26 @@ export class ChildHost {
         ]) {
             if (definition.config.pluginId)
                 neededPlugins.add(definition.config.pluginId)
-            let inline = definition.config.plugins
-            if (typeof inline === 'string') {
-                try {
-                    inline = JSON.parse(inline)
-                } catch {
-                    inline = []
-                }
-            }
-            if (Array.isArray(inline))
-                for (const entry of inline)
-                    if (entry?.id) neededPlugins.add(entry.id)
+            for (const entry of normalizePlugins(definition.config.plugins))
+                neededPlugins.add(entry.id)
         }
         const packages = new Set<string>(
             plugins
-                .filter((plugin: any) => neededPlugins.has(plugin.metadata.id))
+                .filter(
+                    (plugin: any) =>
+                        plugin.metadata &&
+                        neededPlugins.has(plugin.metadata.id) &&
+                        getPlugin(plugin.metadata.id) &&
+                        !embeddedPlugins.some(
+                            (p) => p.metadata.id === plugin.metadata.id
+                        )
+                )
                 .map((plugin: any) => plugin.metadata.packageName)
         )
         packages.delete('node-red-contrib-homekit-bridged')
         return [...packages].flatMap((name) => {
             const packageRoot = plugins.find(
-                (plugin: any) => plugin.metadata.packageName === name
+                (plugin: any) => plugin.metadata?.packageName === name
             )?.path
             const registeredManifest = packageRoot
                 ? path.join(packageRoot, 'package.json')
@@ -253,9 +267,35 @@ export class ChildHost {
                           paths: [userDir, process.cwd()],
                       })
             const manifest = require(manifestPath)
-            return Object.values(manifest['node-red']?.plugins ?? {}).map(
-                (entry) =>
-                    path.resolve(path.dirname(manifestPath), String(entry))
+
+            const entries = new Set<string>(
+                Object.values(manifest['node-red']?.plugins ?? {})
+            )
+            for (const id of neededPlugins) {
+                const metadata = getPlugin(id)?.metadata
+                if (metadata?.packageName !== name) continue
+                for (const field of configFields(metadata)) {
+                    if (
+                        !field.configNodeModule ||
+                        !dependencies.some(
+                            (d) => d.config.type === field.configNodeType
+                        )
+                    )
+                        continue
+                    const entry =
+                        manifest['node-red']?.nodes?.[field.configNodeModule]
+                    if (typeof entry !== 'string')
+                        throw Error(
+                            'Missing config module ' +
+                                field.configNodeModule +
+                                ' in ' +
+                                name
+                        )
+                    entries.add(entry)
+                }
+            }
+            return [...entries].map((entry) =>
+                path.resolve(path.dirname(manifestPath), entry)
             )
         })
     }
@@ -277,6 +317,7 @@ export class ChildHost {
             }),
             services: [...this.services.values()].map(
                 ({ definition, node }) => {
+                    definition.saved = valueStore(this.RED)?.get(node.id)
                     const setup = this.states.get(node.id)?.setupConfig
                     return setup
                         ? {
@@ -363,6 +404,7 @@ export class ChildHost {
             this.hostNode.error(`Child host process failed: ${error.message}`)
         )
         child.on('close', () => {
+            this.unsubscribeRate?.()
             this.exitedChildren.add(child)
             clearTimeout(this.startupTimer)
             this.booted = false
@@ -442,6 +484,20 @@ export class ChildHost {
     }
 
     private onMessage(message: Envelope) {
+        if (message.kind === 'telemetry') {
+            if (activeEpoch && message.epoch === activeEpoch)
+                getTelemetryService()?.recordHapEvents(message.hapEvents)
+            return
+        }
+        if (message.kind === 'characteristicState') {
+            const entry = this.services.get(message.id)
+            if (!entry || entry.definition.generation !== message.generation)
+                return
+            const store = valueStore(this.RED, true)!
+            store.apply(message.id, message.update)
+            if ('keys' in message.update) void store.flush()
+            return
+        }
         if (message.kind === 'reply') {
             const pending = this.pending.get(message.requestId!)
             if (!pending) return
@@ -451,6 +507,17 @@ export class ChildHost {
             else pending.resolve(message.value)
         } else if (message.kind === 'booted') {
             this.booted = true
+            this.unsubscribeRate?.()
+            this.unsubscribeRate = followRateConsent((epoch) => {
+                if (this.stopped) return
+                try {
+                    this.send({ kind: 'rateConsent', epoch })
+                } catch (error) {
+                    this.hostNode.warn(
+                        'Failed to update rate consent: ' + String(error)
+                    )
+                }
+            })
             clearTimeout(this.startupTimer)
             for (const id of this.bootServices) {
                 if (
@@ -512,8 +579,10 @@ export class ChildHost {
             this.services.get(message.id)?.node.status(message.status)
         } else if (message.kind === 'log') {
             const node = this.services.get(message.id)?.node ?? this.hostNode
-            if (message.level === 'error') node.error(message.message)
-            else node.warn(message.message)
+            if (message.level === 'error') {
+                if (message.source === undefined) node.error(message.message)
+                else node.error(message.message, message.source)
+            } else node.warn(message.message)
         }
     }
 

@@ -1,8 +1,11 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { loggerSetup } from '@nrchkb/logger'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-
 import { version } from '../../../package.json'
 import EveCharacteristics from '../../lib/hap/eve-app/EveCharacteristics'
+import type { PluginRuntime } from '../../plugins/registry/types'
 import {
     accessoryCategoriesResponse,
     serviceTypesResponse,
@@ -150,6 +153,46 @@ loggerSetup({
 })
 
 describe('api', () => {
+    it('rejects a stale consent revision and previews without changing approval', async () => {
+        const { RED, routes } = createRouteHarness()
+        const userDir = mkdtempSync(join(tmpdir(), 'nrchkb-consent-'))
+        const publish = vi.fn()
+        Object.assign(RED, { settings: { userDir }, comms: { publish } })
+        const {
+            registerTelemetry,
+        } = require('../../../build/lib/api/Telemetry')
+        const { stopTelemetryService } = require('../../../build/lib/Telemetry')
+        try {
+            const telemetry = registerTelemetry({
+                RED,
+                version: 'test',
+                log: { debug: vi.fn() },
+            })
+            const route = routes.post.get('/nrchkb/telemetry/consent')
+            await invokeRoute(route, {
+                body: { expectedRevision: 0, scopes: { nrchkb_version: true } },
+            })
+            const response = await invokeRoute(route, {
+                body: { expectedRevision: 0, scopes: {} },
+            })
+            expect(response.statusCode).toBe(409)
+            expect(response.body).toMatchObject({
+                revision: 1,
+                scopes: { nrchkb_version: true },
+            })
+            expect(publish).toHaveBeenCalledOnce()
+            const preview = await invokeRoute(
+                routes.post.get('/nrchkb/telemetry/preview'),
+                { body: { scopes: { usage_counts: true } } }
+            )
+            expect(preview.body).toMatchObject({ properties: { nodes: {} } })
+            expect(telemetry.getState().scopes.usage_counts).toBe(false)
+        } finally {
+            stopTelemetryService()
+            rmSync(userDir, { recursive: true, force: true })
+        }
+    })
+
     beforeEach(() => vi.stubEnv('NRCHKB_EXPERIMENTAL', 'true'))
     afterEach(() => {
         vi.useRealTimers()
@@ -247,6 +290,40 @@ describe('api', () => {
             {}
         )
         expect(customConfigGet.body).toHaveProperty('customCharacteristics')
+    })
+
+    it('routes plugin management to the deployed instance or its worker', async () => {
+        const local = {}
+        const runtime: PluginRuntime =
+            require('../../../build/plugins/runtime').pluginRuntime(
+                local,
+                {},
+                'fixture'
+            )
+        const command = vi.fn().mockResolvedValue({ count: 2 })
+        runtime.register({ admin: command })
+        const rpc = vi.fn().mockResolvedValue({ count: 3 })
+        const { RED, routes } = createRouteHarness({
+            local,
+            worker: { id: 'worker', hostNode: { childProcess: { rpc } } },
+        })
+        APIFactory(RED as never).init()
+        const request = (id: string) =>
+            invokeRoute(
+                routes.post.get('/nrchkb/plugins/:id/:pluginId/command'),
+                {
+                    params: { id, pluginId: 'fixture' },
+                    body: { stats: true },
+                }
+            )
+        expect((await request('local')).body).toEqual({ count: 2 })
+        expect((await request('worker')).body).toEqual({ count: 3 })
+        expect(rpc).toHaveBeenCalledWith('plugin-command', {
+            pluginId: 'fixture',
+            id: 'worker',
+            command: { stats: true },
+        })
+        expect((await request('absent')).statusCode).toBe(400)
     })
 
     it('migrates one node through the migration API', async () => {
@@ -565,7 +642,9 @@ describe('api', () => {
                 routeRequest('bridge1')
             )
 
-            expect(response.statusCode).toBe(409)
+            expect(response.statusCode).toBeUndefined()
+            expect(response.body).not.toHaveProperty('qrCodeDataUrl')
+            expect(response.body).not.toHaveProperty('setupUri')
             expect(response.body).toMatchObject({
                 paired: false,
                 published: false,

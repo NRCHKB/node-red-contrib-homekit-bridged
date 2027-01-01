@@ -4,8 +4,11 @@ import { isDeepStrictEqual } from 'node:util'
 import { serialize } from 'node:v8'
 import { Characteristic, HAPStorage, Service } from '@homebridge/hap-nodejs'
 import { registerEmbeddedPlugins } from '../../plugins/embedded'
+import { pluginCommand } from '../../plugins/runtime'
 import { Storage } from '../Storage'
+import { WorkerCounters } from '../telemetry/MessageCounters'
 import { setDefaultLogLevel } from '../utils/LogUtils'
+import { eventOnly, managed, type StateChannel } from './CharacteristicState'
 import {
     type Bootstrap,
     type Definition,
@@ -28,6 +31,14 @@ class HostRuntime {
     private readonly tracked = new Set<string>()
     private readonly scheduled = new Map<string, NodeJS.Immediate>()
     private watch?: NodeJS.Timeout
+    private readonly counters = new WorkerCounters((epoch, hapEvents) => {
+        if (!process.connected) return
+        try {
+            this.send({ kind: 'telemetry', epoch, hapEvents })
+        } catch {
+            /* Dropped samples must never interrupt HAP. */
+        }
+    })
     private stopping = false
     private shutdownTask?: Promise<void>
     private sendingBytes = 0
@@ -115,16 +126,36 @@ class HostRuntime {
             _flow: definition?.flow,
             childAcceptedSetup: definition?.setupConfig,
         })
+        if (definition?.generation) {
+            node.stateChannel = {
+                saved: definition.saved,
+                send: (update) => {
+                    if (
+                        'keys' in update &&
+                        !definition.saved &&
+                        !update.keys.length
+                    )
+                        return
+                    this.send({
+                        kind: 'characteristicState',
+                        id: node.id,
+                        generation: definition.generation,
+                        update,
+                    })
+                },
+            } satisfies StateChannel
+        }
         node.send = (message: unknown) =>
             this.send({ kind: 'output', id: node.id, message })
         node.status = (status: unknown) =>
             this.send({ kind: 'status', id: node.id, status })
-        node.error = (message: unknown) => {
+        node.error = (message: unknown, source?: unknown) => {
             this.send({
                 kind: 'log',
                 level: 'error',
                 id: node.id,
                 message: String(message),
+                source,
             })
             if (this.host?.id === node.id) this.hostState()
         }
@@ -198,7 +229,13 @@ class HostRuntime {
                                 (candidate: any) =>
                                     candidate.UUID === saved.UUID
                             )
-                        if (characteristic) characteristic.value = saved.value
+                        if (
+                            characteristic &&
+                            !managed(characteristic) &&
+                            !eventOnly(characteristic.UUID) &&
+                            !characteristic.props.transient
+                        )
+                            characteristic.value = saved.value
                     }
                     node.reachable = restored.reachable
                     this.options!.restored = this.options!.restored.filter(
@@ -206,7 +243,9 @@ class HostRuntime {
                     )
                 }
                 this.tracked.add(id)
-                node.childStateListener = () => this.scheduleState(node)
+                node.childStateListener = () => {
+                    this.scheduleState(node)
+                }
                 node.accessory.on(
                     'service-characteristic-change',
                     node.childStateListener
@@ -287,7 +326,6 @@ class HostRuntime {
             'service',
             'service2',
             'plugin-instance',
-            'unifi-controller',
         ])
             require(`../../nodes/${name}`)(this.RED)
         await this.loadPluginModules(options.pluginModules)
@@ -361,6 +399,8 @@ class HostRuntime {
 
     private async dispose(removed: boolean) {
         clearInterval(this.watch)
+        this.counters.flush()
+        this.counters.configure(0)
         for (const timer of this.scheduled.values()) clearImmediate(timer)
         this.scheduled.clear()
         const ids = [...this.nodes.keys()]
@@ -377,6 +417,8 @@ class HostRuntime {
         if (this.stopping && message.kind !== 'shutdown')
             throw new Error('Child host is closing')
         switch (message.kind) {
+            case 'rateConsent':
+                return this.counters.configure(message.epoch)
             case 'bootstrap':
                 return this.bootstrap(message.options)
             case 'input':
@@ -387,6 +429,11 @@ class HostRuntime {
                 if (!node?.service)
                     throw new Error('Child service is not configured')
                 return Service.serialize(node.service)
+            }
+            case 'plugin-command': {
+                const node = this.nodes.get(message.id)
+                if (!node) throw Error('Missing plugin host')
+                return pluginCommand(node, message.pluginId, message.command)
             }
             case 'add':
                 await this.loadPluginModules(message.pluginModules ?? [])
@@ -426,6 +473,7 @@ class HostRuntime {
                             characteristic.removeListener(event, listener)
                             characteristic.on(event, listener)
                         }
+                        node.bindState?.(key, characteristic)
                         node.supported.add(key)
                     }
                     this.scheduleState(node)

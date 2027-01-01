@@ -1,6 +1,4 @@
 import {
-    Accessory,
-    Bridge,
     CameraController,
     Characteristic,
     H264Level,
@@ -8,18 +6,8 @@ import {
     Service,
     SRTPCryptoSuites,
 } from '@homebridge/hap-nodejs'
-import { loggerSetup } from '@nrchkb/logger'
 import helper from 'node-red-node-test-helper'
-import {
-    afterAll,
-    afterEach,
-    beforeAll,
-    beforeEach,
-    describe,
-    expect,
-    it,
-    vi,
-} from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { migrateNode } from '../../lib/migration/NodeMigration'
 import { createAutomaticHomebridgeCameraFfmpegPluginEntry } from '../../plugins/embedded'
 import type { NRCHKBPluginAttachContext } from '../../plugins/registry'
@@ -28,8 +16,8 @@ import {
     drainMessages,
 } from '../test-utils/common-switch-service-tests'
 import { switchService2BridgeFlow } from '../test-utils/data'
+import { setupServiceSuite, waitForService } from '../test-utils/service-suite'
 import {
-    configureNodeRedTestSettings,
     getServiceNode,
     type TestFlowNode,
     waitForInput,
@@ -63,62 +51,8 @@ const createFakePluginNode = (order: string[]) => (RED: any) => {
     RED.nodes.registerType('fake-nrchkb-plugin', FakePluginNode)
 }
 
-const waitForService = async (
-    node: { service?: unknown },
-    timeoutMs = 5000
-) => {
-    const started = Date.now()
-
-    while (!node.service) {
-        if (Date.now() - started > timeoutMs) {
-            throw new Error('Timed out waiting for service setup')
-        }
-
-        await new Promise((resolve) => setTimeout(resolve, 25))
-    }
-}
-
-loggerSetup({
-    debugEnabled: false,
-    errorEnabled: true,
-    traceEnabled: false,
-})
-
-const stubPublication = () => {
-    vi.spyOn(Bridge.prototype, 'publish').mockImplementation(function () {
-        return true as never
-    })
-    vi.spyOn(Bridge.prototype, 'unpublish').mockResolvedValue(undefined)
-    vi.spyOn(Accessory.prototype, 'publish').mockImplementation(function () {
-        return true as never
-    })
-    vi.spyOn(Accessory.prototype, 'unpublish').mockResolvedValue(undefined)
-}
-
 describe('Service2 Node', () => {
-    let cleanupUserDir: (() => void) | undefined
-
-    beforeAll(async () => {
-        cleanupUserDir = configureNodeRedTestSettings()
-        await helper.startServer()
-    })
-
-    afterAll(async () => {
-        await helper.stopServer()
-        cleanupUserDir?.()
-    })
-
-    beforeEach(() => {
-        vi.stubEnv('NRCHKB_EXPERIMENTAL', 'true')
-        stubPublication()
-    })
-
-    afterEach(async () => {
-        await helper.unload()
-        vi.restoreAllMocks()
-        vi.unstubAllEnvs()
-    })
-
+    setupServiceSuite()
     describeCommonSwitchServiceBehavior({
         buildFlow: switchService2BridgeFlow,
         expectedType: 'homekit-service2',
@@ -524,7 +458,7 @@ describe('Service2 Node', () => {
         expect(s1.service.UUID).toBe(Service.Switch.UUID)
     })
 
-    it('passes mirrored UniFi controller references from plugin instances into plugin config', async () => {
+    it('passes mirrored broker references from plugin instances into plugin config', async () => {
         const { serviceId, flow } = switchService2BridgeFlow()
         const seenConfigs: Array<Record<string, unknown>> = []
         const pluginId = 'test-package:config-node-camera'
@@ -534,6 +468,20 @@ describe('Service2 Node', () => {
                 id: pluginId,
                 packageName: 'test-package',
                 pluginName: 'config-node-camera',
+                editor: {
+                    sections: [
+                        {
+                            fields: [
+                                {
+                                    path: 'server',
+                                    label: 'Server',
+                                    type: 'config-node',
+                                    configNodeType: 'broker',
+                                },
+                            ],
+                        },
+                    ],
+                },
                 displayName: 'Config Node Camera',
                 author: 'NRCHKB',
                 version: '1.0.0',
@@ -563,10 +511,10 @@ describe('Service2 Node', () => {
         flow.push({
             id: 'plugin-instance-1',
             type: 'homekit-plugin-instance',
-            name: 'UniFi Camera Plugin',
+            name: 'Camera Plugin',
             pluginId,
             pluginConfig: JSON.stringify({ camera: 'camera-1' }),
-            controller: 'unifi-controller-1',
+            ref_broker_server: 'fixture-1',
         } as never)
 
         await helper.load(
@@ -585,7 +533,7 @@ describe('Service2 Node', () => {
         expect(seenConfigs).toEqual([
             {
                 camera: 'camera-1',
-                controller: 'unifi-controller-1',
+                server: 'fixture-1',
             },
         ])
     })

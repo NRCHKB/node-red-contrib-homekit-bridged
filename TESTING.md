@@ -31,7 +31,7 @@ results. CI runs them sequentially.
 | `npm test`              | Run the full Vitest suite once.                                                                                                                    |
 | `npm run test:ci`       | Run the suite with file parallelism disabled.                                                                                                      |
 | `npm run test:watch`    | Rerun tests while editing. Rebuild when production code changes.                                                                                   |
-| `npm run test:coverage` | Run tests and enforce coverage thresholds.                                                                                                         |
+| `npm run test:coverage` | Enforce runtime coverage thresholds, then measure editor source coverage.                                                                          |
 | `npm run test:mutation` | Check that deliberate behavioral defects make tests fail.                                                                                          |
 | `npm run test:package`  | Build, pack, install, and exercise the distributable in a clean Node-RED project.                                                                  |
 
@@ -124,7 +124,7 @@ forcing process termination. CI jobs have a twenty-minute timeout.
 ## Coverage
 
 Build, then run `npm run test:coverage`. Coverage includes all production
-JavaScript under `build/lib`, `build/nodes`, and `build/plugins`, including files
+JavaScript under `build/lib`, `build/shared`, `build/nodes`, and `build/plugins`, including files
 that no test imports. Generated module wrappers are part of these measurements.
 
 Reports are written to `coverage/`: open `coverage/index.html` for details, or
@@ -133,6 +133,15 @@ inspect `coverage/coverage-summary.json` and `coverage/lcov.info`.
 branch, function, and line thresholds. Raise thresholds as coverage improves;
 do not lower them to accommodate regressions. Prioritize uncovered routing,
 error handling, callbacks, and cleanup branches.
+
+### Editor coverage
+
+Run `npm run test:coverage:editor` to measure TypeScript under `src/editor/`
+separately. Open `coverage/editor/index.html` for line and branch details.
+This report includes untested editor modules and excludes tests and type declarations.
+The full suite also checks generated bundles. Those checks do not contribute to
+source coverage. The service form tests load the Node-RED template with jQuery
+and jsdom and stub the network calls.
 
 ## Mutation testing
 

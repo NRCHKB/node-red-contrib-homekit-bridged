@@ -14,7 +14,6 @@ const buildPaths = [
     '../../../build/nodes/nrchkb.js',
     '../../../build/nodes/service.js',
     '../../../build/nodes/service2.js',
-    '../../../build/nodes/unifi-controller.js',
     '../../../build/nodes/plugin-instance.js',
 ]
 
@@ -111,7 +110,6 @@ export function loadBuildNodes() {
         nrchkb: require('../../../build/nodes/nrchkb.js'),
         service: require('../../../build/nodes/service.js'),
         service2: require('../../../build/nodes/service2.js'),
-        unifiController: require('../../../build/nodes/unifi-controller.js'),
         pluginInstance: require('../../../build/nodes/plugin-instance.js'),
     }
 }

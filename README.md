@@ -35,7 +35,7 @@ the backup with the previous runtime/package versions if you need to roll back.
   multicast option; verify discovery on your network after upgrading.
 - **Cameras:** the old bundled camera implementation was replaced. `CameraControl`
   remains deprecated in legacy Service nodes; it is no longer supported in Service 2.
-  Use Service 2's `Camera` service with the embedded Homebridge Camera FFmpeg 4.4.0
+  Use Service 2's `Camera` service with the embedded Homebridge Camera FFmpeg 4.5.0
   plugin for snapshots, live video and audio, and experimental recording.
   Migration carries the legacy FFmpeg executable into the plugin's **Video
   Processor** setting. Set it to a command name or executable path.
@@ -52,9 +52,7 @@ the backup with the previous runtime/package versions if you need to roll back.
   publishing, so late services retain their HomeKit identity. Send setup messages to
   every service configured to wait; a missing setup message or failed service setup
   can keep the whole host unpublished.
-- **UniFi cameras:** The embedded UniFi Protect 8.5.3 plugin requires UniFi Protect
-  7 or later on the controller. In the plugin instance, select the camera to
-  attach to the Service 2 accessory.
+- **Breaking change for UniFi cameras** — Back up your flows and credentials before upgrading. The embedded plugin and its controller type have been removed. Install `@nrchkb/nrchkb-plugin-unifi-protect` from Palette Manager, recreate the controller with its credentials and deploy it. Replace each old camera plugin instance in Service 2, select its camera again, and remove obsolete config nodes. The new IDs have no aliases. Protect 7 or later is required.
 - **HomeKit upgrade:** HAP-NodeJS 2.4.0 refreshes each accessory's configuration
   in the Home app on first start and retains pairings. Changes to a camera's
   Record Audio, status light, and Manually Disabled settings require a Home
@@ -84,9 +82,27 @@ Lighting, cameras and a full redeploy on your installation. See the
 
 [**Example flows**](https://nrchkb.github.io/wiki/examples/) For a quick start, we recommend checking out the flows which are included with the plugin, they can be imported using the Node-RED hamburger menu after install.
 
+The bundled examples use Service 2 with a single Events output. Check `msg.hap.event.name` to distinguish `get`, `set` and `change` events. **Replace the public example PIN with a unique PIN on each new bridge before deploying.** Keep an existing paired bridge's PIN unchanged.
+
 [**Documentation home page**](https://nrchkb.github.io/wiki/introduction/quick-start/) For more instructions, information about how things work, and detailed examples (including various real life examples from the community).
 
 [**Discord**](https://discord.gg/uvYac5u) Again, one of us is on Discord every day, always ready to help!
+
+### Service 2 plugins
+
+Open **Service 2 → Plugins → Add plugin** to attach an integration.
+Send commands by full plugin ID in `msg.nrchkb.plugins`. Command-capable plugins share a dedicated **Plugin results** output with replies in `msg.nrchkb.results`.
+See the [flow commands and plugin lifecycle guide](docs/plugins.md) and the [embedded plugin guides](src/plugins/embedded).
+
+### Characteristic startup and persistence
+
+Service and Service 2 support per-characteristic **Normal**, **Default**, **Restore** and **Wait** policies. Existing flows keep their current behavior. See the [editor and storage guide](docs/characteristic-state.md) and [example flow](examples/switch/02%20-%20Characteristic%20Startup.json).
+
+### Optional usage reporting
+
+Reporting is off by default. In the NRCHKB sidebar, select categories and open the preview to inspect the data locally. Saving an approval creates a random installation ID. Approved categories can be sent to PostHog EU at most once per day. Upgrades keep previous approvals and leave new categories off.
+
+Daily message rates count incoming flow messages and HomeKit characteristic reads and writes handled by NRCHKB. Collection starts only after you approve this category. The first rate report requires a full day of collection. Turning it off clears the counters. Choosing **No thanks** stops reporting and removes the local ID.
 
 ### Development
 

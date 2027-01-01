@@ -205,6 +205,9 @@ Defines a HomeKit accessory that is paired directly in the Apple Home app. Use i
 </script>
 <script type="text/javascript">
     RED.nodes.registerType('homekit-standalone', {
+        info: function () {
+            return this.info ? '' : nrchkbDefaultNodeInfo['homekit-standalone']
+        },
         category: 'config',
         defaults: {
             separateProcess: { value: false, required: false },
@@ -323,9 +326,6 @@ Defines a HomeKit accessory that is paired directly in the Apple Home app. Use i
         labelStyle: function () {
             return this.bridgeName ? 'node_label_italic' : ''
         },
-        onadd: function () {
-            applyDefaultNodeDocumentation(this, 'homekit-standalone')
-        },
         oneditprepare: function () {
             const node = this
             appendNRCHKBLogLevelRow(
@@ -354,9 +354,8 @@ Defines a HomeKit accessory that is paired directly in the Apple Home app. Use i
                 section.stop(true, true).fadeOut('fast')
             }
 
-            if (!validatePinCode(node.pinCode)) {
-                node.pinCode = generatePinCode()
-                $('#node-config-input-pinCode').val(this.pinCode)
+            if (!validatePinCode.call(node, node.pinCode)) {
+                $('#node-config-input-pinCode').val(generatePinCode())
             }
 
             $('#node-config-input-allowMessagePassthrough').prop(

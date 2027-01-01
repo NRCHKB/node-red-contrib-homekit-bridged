@@ -1,0 +1,269 @@
+[
+    {
+        "id": "e7e0200000000000",
+        "type": "tab",
+        "label": "Eve Switch History",
+        "disabled": false,
+        "info": "Change the public example PIN in the bridge before deploying. Open the Debug sidebar. These buttons simulate reports from a device. Connect the Events output to your own device logic for physical control.\n\nClick On and Off at least one second apart. Each button updates On and queries history afterwards. The switch profile records transitions as 1 and 0. Import adds two older examples using Unix seconds. Records at the same second replace each other.\n\nOpen an Inject node to inspect msg.nrchkb.plugins. Read success and data or error under msg.nrchkb.results['nrchkb-eve-history:eve-history']. Query and export return the first page in ascending time order. Increase offset for further pages.",
+        "env": []
+    },
+    {
+        "id": "e7e020000000000a",
+        "type": "comment",
+        "z": "e7e0200000000000",
+        "name": "Change the bridge PIN before deploy • Open this note for instructions",
+        "x": 330,
+        "y": 40,
+        "info": "Change the public example PIN in the bridge before deploying. Open the Debug sidebar. These buttons simulate reports from a device. Connect the Events output to your own device logic for physical control.\n\nClick On and Off at least one second apart. Each button updates On and queries history afterwards. The switch profile records transitions as 1 and 0. Import adds two older examples using Unix seconds. Records at the same second replace each other.\n\nOpen an Inject node to inspect msg.nrchkb.plugins. Read success and data or error under msg.nrchkb.results['nrchkb-eve-history:eve-history']. Query and export return the first page in ascending time order. Increase offset for further pages.",
+        "wires": []
+    },
+    {
+        "id": "e7e020000000000b",
+        "type": "inject",
+        "z": "e7e0200000000000",
+        "name": "On + query",
+        "x": 170,
+        "y": 100,
+        "props": [
+            {
+                "p": "payload"
+            },
+            {
+                "p": "nrchkb",
+                "v": "{\"plugins\":{\"nrchkb-eve-history:eve-history\":{\"command\":{\"query\":{\"offset\":0,\"limit\":100}}}}}",
+                "vt": "json"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "{\"On\":true}",
+        "payloadType": "json",
+        "wires": [["e7e0200000000001"]]
+    },
+    {
+        "id": "e7e020000000000c",
+        "type": "inject",
+        "z": "e7e0200000000000",
+        "name": "Off + query",
+        "x": 170,
+        "y": 150,
+        "props": [
+            {
+                "p": "payload"
+            },
+            {
+                "p": "nrchkb",
+                "v": "{\"plugins\":{\"nrchkb-eve-history:eve-history\":{\"command\":{\"query\":{\"offset\":0,\"limit\":100}}}}}",
+                "vt": "json"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "{\"On\":false}",
+        "payloadType": "json",
+        "wires": [["e7e0200000000001"]]
+    },
+    {
+        "id": "e7e020000000000e",
+        "type": "inject",
+        "z": "e7e0200000000000",
+        "name": "Import two past states",
+        "x": 170,
+        "y": 280,
+        "props": [
+            {
+                "p": "nrchkb",
+                "v": "{\"plugins\":{\"nrchkb-eve-history:eve-history\":{\"command\":{\"import\":[{\"time\":$floor($millis()/1000)-120,\"status\":1},{\"time\":$floor($millis()/1000)-60,\"status\":0}]}}}}",
+                "vt": "jsonata"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "str",
+        "wires": [["e7e0200000000001"]]
+    },
+    {
+        "id": "e7e0200000000014",
+        "type": "comment",
+        "z": "e7e0200000000000",
+        "name": "Wait at least 1 second between transitions",
+        "x": 560,
+        "y": 400,
+        "info": "",
+        "wires": []
+    },
+    {
+        "id": "e7e020000000000f",
+        "type": "inject",
+        "z": "e7e0200000000000",
+        "name": "Query history",
+        "x": 170,
+        "y": 330,
+        "props": [
+            {
+                "p": "nrchkb",
+                "v": "{\"plugins\":{\"nrchkb-eve-history:eve-history\":{\"command\":{\"query\":{\"offset\":0,\"limit\":100}}}}}",
+                "vt": "json"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "str",
+        "wires": [["e7e0200000000001"]]
+    },
+    {
+        "id": "e7e0200000000010",
+        "type": "inject",
+        "z": "e7e0200000000000",
+        "name": "Statistics",
+        "x": 170,
+        "y": 380,
+        "props": [
+            {
+                "p": "nrchkb",
+                "v": "{\"plugins\":{\"nrchkb-eve-history:eve-history\":{\"command\":{\"stats\":true}}}}",
+                "vt": "json"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "str",
+        "wires": [["e7e0200000000001"]]
+    },
+    {
+        "id": "e7e0200000000011",
+        "type": "inject",
+        "z": "e7e0200000000000",
+        "name": "Export first 500",
+        "x": 170,
+        "y": 430,
+        "props": [
+            {
+                "p": "nrchkb",
+                "v": "{\"plugins\":{\"nrchkb-eve-history:eve-history\":{\"command\":{\"export\":{\"offset\":0,\"limit\":500}}}}}",
+                "vt": "json"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "str",
+        "wires": [["e7e0200000000001"]]
+    },
+    {
+        "id": "e7e0200000000001",
+        "type": "homekit-service2",
+        "z": "e7e0200000000000",
+        "isParent": true,
+        "hostType": "0",
+        "bridge": "e7e0200000000002",
+        "accessoryId": "",
+        "parentService": "",
+        "name": "Eve Switch History",
+        "serviceName": "Switch",
+        "topic": "",
+        "filter": false,
+        "logLevel": "inherit",
+        "manufacturer": "NRCHKB",
+        "model": "Demo",
+        "serialNo": "Demo-0200000000001",
+        "firmwareRev": "1.0.0",
+        "hardwareRev": "1.0.0",
+        "softwareRev": "1.0.0",
+        "characteristicProperties": "{}",
+        "waitForSetupMsg": false,
+        "outputMode": "events",
+        "useEventCallback": false,
+        "plugins": [
+            {
+                "id": "nrchkb-eve-history:eve-history",
+                "config": {
+                    "profile": "switch"
+                }
+            }
+        ],
+        "plugin1": "",
+        "plugin2": "",
+        "plugin3": "",
+        "plugin4": "",
+        "plugin5": "",
+        "plugin6": "",
+        "plugin7": "",
+        "plugin8": "",
+        "pluginSetupComplete": true,
+        "outputs": 2,
+        "adaptiveLightingOptionsEnable": false,
+        "adaptiveLightingOptionsCustomTemperatureAdjustment": "",
+        "x": 480,
+        "y": 250,
+        "wires": [["e7e0200000000003"], ["e7e0200000000004"]]
+    },
+    {
+        "id": "e7e0200000000003",
+        "type": "debug",
+        "z": "e7e0200000000000",
+        "name": "Events",
+        "x": 760,
+        "y": 220,
+        "active": true,
+        "tosidebar": true,
+        "complete": "true",
+        "targetType": "full",
+        "wires": []
+    },
+    {
+        "id": "e7e0200000000004",
+        "type": "debug",
+        "z": "e7e0200000000000",
+        "name": "Eve History results",
+        "x": 760,
+        "y": 280,
+        "active": true,
+        "tosidebar": true,
+        "complete": "nrchkb.results",
+        "targetType": "msg",
+        "wires": []
+    },
+    {
+        "id": "e7e0200000000002",
+        "type": "homekit-bridge",
+        "separateProcess": false,
+        "bridgeName": "Eve Switch History Bridge",
+        "hostType": 0,
+        "pinCode": "5927-3641",
+        "port": "",
+        "advertiser": "bonjour-hap",
+        "allowInsecureRequest": false,
+        "manufacturer": "NRCHKB",
+        "model": "Demo",
+        "serialNo": "Demo-0200000000002",
+        "firmwareRev": "1.0.0",
+        "hardwareRev": "1.0.0",
+        "softwareRev": "1.0.0",
+        "bind": "",
+        "bindType": "str",
+        "allowMessagePassthrough": true,
+        "logLevel": "inherit"
+    }
+]

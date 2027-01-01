@@ -3,6 +3,14 @@ import {
     type CharacteristicProps,
     type Service,
 } from '@homebridge/hap-nodejs'
+import {
+    capture,
+    configureState,
+    type Policy,
+    unavailable,
+    waiting,
+} from '../runtime/CharacteristicState'
+import { recordHapRequest } from '../telemetry/MessageCounters'
 
 import type HAPServiceNodeType from '../types/HAPServiceNodeType'
 import { scopedLogger } from './LogUtils'
@@ -59,10 +67,17 @@ const buildCharacteristicUtilsBase = <
     )
     const ServiceUtils = serviceUtilsFactory(node)
 
+    const policies = new Map<Characteristic, Policy>()
+    const missing = new Map<string, Policy>()
+    let validConfig = true
     const load = (
         service: Service,
         config: Config
     ): { [key: string]: CharacteristicProps } => {
+        validConfig = true
+        policies.clear()
+        missing.clear()
+        node.bindState = undefined
         let characteristicProperties: {
             [key: string]: CharacteristicProps
         } = {}
@@ -84,35 +99,62 @@ const buildCharacteristicUtilsBase = <
                             )
                     )
                 )
-            } catch (error) {
+                if (
+                    !characteristicProperties ||
+                    Array.isArray(characteristicProperties) ||
+                    typeof characteristicProperties !== 'object'
+                )
+                    throw Error()
+            } catch {
+                validConfig = false
                 log.error(
-                    `Invalid characteristicProperties JSON, ignoring custom properties: ${error}`
+                    'Invalid characteristicProperties JSON, ignoring custom properties'
                 )
                 node.nodeStatusUtils.setStatus({
                     fill: 'red',
                     shape: 'ring',
                     text: 'Invalid characteristic properties',
                 })
-                return characteristicProperties
+                return {}
             }
-
-            log.trace('Evaluating value:')
-            log.trace(config.characteristicProperties)
-            log.trace('Evaluated as:')
-            log.trace(JSON.stringify(characteristicProperties))
 
             // Configure custom characteristic properties
             for (const key in characteristicProperties) {
                 if (!Object.hasOwn(characteristicProperties, key)) continue
 
-                const characteristic = service.getCharacteristic(
-                    // @ts-expect-error
-                    Characteristic[key]
-                )
-
-                if (characteristic && characteristicProperties[key]) {
-                    log.debug(`Found Characteristic Properties for ${key}`)
-                    characteristic.setProps(characteristicProperties[key])
+                const props = characteristicProperties[
+                    key
+                ] as CharacteristicProps & {
+                    _nrchkb?: Policy
+                }
+                if (
+                    !props ||
+                    typeof props !== 'object' ||
+                    Array.isArray(props)
+                ) {
+                    validConfig = false
+                    delete characteristicProperties[key]
+                    continue
+                }
+                const policy = props._nrchkb
+                delete props._nrchkb
+                const ctor = (Characteristic as any)[key]
+                if (!ctor?.UUID) {
+                    if (policy !== undefined) missing.set(key, policy)
+                    continue
+                }
+                const characteristic = service.getCharacteristic(ctor)
+                if (characteristic) {
+                    try {
+                        characteristic.setProps(props)
+                    } catch {
+                        validConfig = false
+                        node.warn('Ignoring invalid HAP properties for ' + key)
+                        delete characteristicProperties[key]
+                        continue
+                    }
+                    if (policy !== undefined)
+                        policies.set(characteristic, policy)
                 }
             }
         }
@@ -137,7 +179,13 @@ const buildCharacteristicUtilsBase = <
               )(service.characteristics)
             : (ServiceUtils.onCharacteristicGet as HAPServiceNodeType['onCharacteristicGet'])
         const onSet = ServiceUtils.onCharacteristicSet(service.characteristics)
+        const hasState = !!(policies.size || missing.size)
         node.onCharacteristicGet = function (callback, context, connection) {
+            if (connection) recordHapRequest?.()
+            if (hasState && waiting(this)) {
+                callback?.(unavailable())
+                return
+            }
             onGet.call(
                 this,
                 controllerHandlesStreamRequest(this, 'get')
@@ -153,6 +201,7 @@ const buildCharacteristicUtilsBase = <
             context,
             connection
         ) {
+            if (connection) recordHapRequest?.()
             onSet.call(
                 this,
                 value,
@@ -165,9 +214,15 @@ const buildCharacteristicUtilsBase = <
         }
         flowRequestListeners.add(node.onCharacteristicGet)
         flowRequestListeners.add(node.onCharacteristicSet)
-        node.onCharacteristicChange = ServiceUtils.onCharacteristicChange(
+        const onChange = ServiceUtils.onCharacteristicChange(
             service.characteristics
         )
+        node.onCharacteristicChange = !hasState
+            ? onChange
+            : function (change) {
+                  capture(this, change.newValue)
+                  onChange.call(this, change)
+              }
 
         allCharacteristics.forEach((characteristic) => {
             const cKey = characteristic.constructor.name
@@ -178,13 +233,33 @@ const buildCharacteristicUtilsBase = <
             characteristic.on('set', node.onCharacteristicSet)
             characteristic.on('change', node.onCharacteristicChange)
 
-            //TODO: Remove when persist table is here
             //Allow for negative temperatures
-            if (characteristic.displayName === 'Current Temperature') {
+            if (
+                characteristic.displayName === 'Current Temperature' &&
+                (!policies.has(characteristic) ||
+                    node.characteristicProperties?.CurrentTemperature
+                        ?.minValue === undefined)
+            ) {
                 characteristic.props.minValue = -100
             }
         })
 
+        const configure = () =>
+            configureState(
+                node,
+                service,
+                policies,
+                validConfig && !missing.size
+            )
+        if (missing.size)
+            node.bindState = (key, c) => {
+                const policy = missing.get(key)
+                if (policy === undefined) return
+                missing.delete(key)
+                policies.set(c, policy)
+                configure()
+            }
+        configure()
         return supported
     }
 
